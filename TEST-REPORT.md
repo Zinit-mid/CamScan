@@ -40,3 +40,5 @@
 - TypeScript: đạt; Expo SDK dependency check: đạt; 9/9 unit tests, gồm 3 kiểm thử chọn bản cập nhật (phiên bản mới hơn, thứ tự semver, từ chối draft/URL không đúng/digest thiếu).
 - Expo prebuild Android: đạt, sinh icon; keytool xác nhận chứng chỉ debug trùng bản 0.1.0.
 - Kiểm thử thiết bị còn bắt buộc: camera một trang, camera nhiều trang 20 ảnh, tạm dừng/đóng app khi chụp, PDF đúng thứ tự, từ chối quyền camera; màn hình sáng/tối; cập nhật 0.1.0 → 0.2.0 giữ dữ liệu; cập nhật qua app từ phiên bản 0.2.0 lên bản mới hơn; từ chối APK sai package, chữ ký, hash và downgrade. CI chưa thay thế kiểm thử thiết bị.
+
+- CI #3 0.2.0: thành công (9/9 tests, Android native, kiểm tra APK v2 và digest). APK 41.801.695 bytes, SHA-256 `a5c284c7149ccd0e4e4654aa1cfac8053db30d892723ccde6c33bf2c86c262d5`; chứng chỉ SHA-256 trùng 0.1.0. Prerelease https://github.com/Zinit-mid/CamScan/releases/tag/v0.2.0. Run https://github.com/Zinit-mid/CamScan/actions/runs/51498322217. Đã đối chiếu hash của tệp tải về; chưa kiểm chứng camera và cài đè trên thiết bị thật.
