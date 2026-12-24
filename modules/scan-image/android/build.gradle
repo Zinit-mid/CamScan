@@ -3,10 +3,12 @@ apply plugin: 'expo-module-gradle-plugin'
 group = 'vn.scanviet.image'
 version = '0.1.0'
 android {
+  packagingOptions { jniLibs { pickFirsts += ["**/libc++_shared.so"] } }
   namespace "vn.scanviet.image"
   defaultConfig { versionCode 1; versionName "0.1.0" }
 }
 
 dependencies {
+  implementation("org.opencv:opencv:4.10.0")
   implementation("com.facebook.react:react-android:0.81.5")
 }

@@ -53,3 +53,6 @@
 ## 0.2.3 — chụp liên tục
 - Cập nhật luồng Nhiều trang: camera luôn mở giữa các lần chụp, tự lưu từng trang; nút Kết thúc mới mở chỉnh sửa. Máy scan native vẫn là lựa chọn riêng; camera thủ công vẫn giữ toàn khung.
 - Unit tests: 2 bài kiểm tra phiên chụp 20 trang bảo toàn thứ tự và chụp lại đúng vị trí; 4 bài kiểm tra tứ giác trên hình mô phỏng (thẳng, nghiêng, tương phản thấp, chạm rìa, nhỏ, thiếu dữ liệu). Không phải thử camera thật. Cần kiểm tra tốc độ camera, phát hiện mép trên giấy thực, bóng đổ, chất lượng render, PDF 20 trang, cập nhật và iOS.
+
+## 0.4.0
+Thử nghiệm riêng thuật toán bằng Python/OpenCV trên 4 ảnh trích từ PDF người dùng. PDF đối chiếu 3.795.306 byte, xoay trái các trang ngang trong mẫu. Đã kiểm tra hình thu nhỏ. Không đưa ảnh vào Git. Bản Android dùng Kotlin, có khác biệt về lấy mẫu, làm nét và bù sáng. Cần kiểm thử thực tế camera, độ chính xác góc, ảnh màu, dấu và kích thước PDF nhiều trang. Chưa thử iOS.

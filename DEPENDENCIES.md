@@ -30,3 +30,5 @@ Phiên bản đã cài (package-lock.json); license lấy từ metadata package 
 - Expo Camera 17.0.x (MIT): https://github.com/expo/expo/tree/main/packages/expo-camera
 - React Native Paper 5.15.5 (MIT): https://github.com/callstack/react-native-paper
 - Expo Vector Icons 15.x (MIT): https://github.com/expo/vector-icons
+
+- Android org.opencv:opencv:4.10.0 — Apache-2.0, https://github.com/opencv/opencv/tree/4.10.0 — fermeture morphologique (nối vùng giấy). Xem LICENSE của OpenCV trước khi phân phối chính thức.

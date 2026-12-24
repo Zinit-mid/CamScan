@@ -92,6 +92,21 @@ class ScanImageModule : Module() {
       canvas.drawBitmap(src,transform,paint)
       src.recycle()
       // Local luminance threshold, and optional mild unsharp mask, one row at a time.
+      val normalize=o.optBoolean("shadow",false)
+      val bg=if(normalize){
+        val tiny=Bitmap.createScaledBitmap(out,90,120,true)
+        val map=IntArray(90*120)
+        for(y in 0 until 120)for(x in 0 until 90){
+          var peak=0
+          for(j in max(0,y-2)..min(119,y+2))for(i in max(0,x-2)..min(89,x+2)){
+            val p=tiny.getPixel(i,j)
+            peak=max(peak,(Color.red(p)*299+Color.green(p)*587+Color.blue(p)*114)/1000)
+          }
+          map[y*90+x]=peak
+        }
+        if(tiny!==out)tiny.recycle()
+        map
+      }else null
       val strength=o.optDouble("sharpness",0.0).coerceIn(0.0,0.6)
       if(filter=="bw" || strength>0 || o.optBoolean("shadow",false)) {
         val row=IntArray(iw); val prev=IntArray(iw); val next=IntArray(iw); val dest=IntArray(iw)
@@ -100,13 +115,19 @@ class ScanImageModule : Module() {
           out.getPixels(next,0,iw,0,min(y+1,ih-1),iw,1)
           for(x in 0 until iw){
             val c=row[x]
+            val light=if(bg==null)1.0 else {
+              val xx=x*89.0/iw;val yy=y*119.0/ih;val idx=yy.toInt()*90+xx.toInt()
+              val dx=xx-xx.toInt();val dy=yy-yy.toInt()
+              val level=(bg[idx]*(1-dx)+bg[idx+1]*dx)*(1-dy)+(bg[idx+90]*(1-dx)+bg[idx+91]*dx)*dy
+              (248.0/max(1.0,level)).coerceIn(1.0,1.65)
+            }
             fun chan(shiftBits:Int):Int {
               val v=(c shr shiftBits) and 255
               val l=(row[max(0,x-1)] shr shiftBits) and 255
               val r=(row[min(iw-1,x+1)] shr shiftBits) and 255
               val a=(prev[x] shr shiftBits) and 255; val b=(next[x] shr shiftBits) and 255
-              var u=(v+strength*(v-(l+r+a+b)/4.0)).roundToInt().coerceIn(0,255)
-              if(o.optBoolean("shadow",false)) u=(255.0*(u/255.0).pow(0.72)).roundToInt().coerceIn(0,255)
+              var u=(v+strength*1.45*(v-(l+r+a+b)/4.0)).roundToInt().coerceIn(0,255)
+              if(normalize) u=(u*light).roundToInt().coerceIn(0,255)
               return u
             }
             val r=chan(16); val g=chan(8); val b=chan(0)
@@ -205,27 +226,17 @@ class ScanImageModule : Module() {
       output.use { out -> file(source).inputStream().use { it.copyTo(out) } }
       Unit
     }
+    AsyncFunction("paperEdges") { source:String ->
+      val raw=decode(source,850)
+      val scale=640.0/max(raw.width,raw.height)
+      val thumb=Bitmap.createScaledBitmap(raw,max(1,(raw.width*scale).roundToInt()),max(1,(raw.height*scale).roundToInt()),true)
+      try { Paper.detect(thumb) } finally { if(thumb!==raw)thumb.recycle();raw.recycle() }
+    }
     AsyncFunction("grayPreview") { source:String -> grayPreview(source) }
     AsyncFunction("render") { source:String, target:String, options:String -> render(source,target,options) }
     AsyncFunction("pdf") { sources:List<String>,target:String,paper:String ->
       require(sources.isNotEmpty())
-      val pdf=PdfDocument()
-      try {
-        sources.forEachIndexed { index, uri ->
-          val b=decode(uri,3500)
-          try {
-            val size=when(paper){"A4"->Pair(595,842);"A5"->Pair(420,595);else->if(b.width>=b.height) Pair(842,(842.0*b.height/b.width).roundToInt().coerceAtLeast(1)) else Pair((842.0*b.width/b.height).roundToInt().coerceAtLeast(1),842)}
-            val p=pdf.startPage(PdfDocument.PageInfo.Builder(size.first,size.second,index+1).create())
-            p.canvas.drawColor(Color.WHITE)
-            val margin=if(paper=="original") 0f else 10f
-            val s=min((size.first-2*margin)/b.width,(size.second-2*margin)/b.height)
-            val w=b.width*s; val h=b.height*s; val x=(size.first-w)/2; val y=(size.second-h)/2
-            p.canvas.drawBitmap(b,null,RectF(x,y,x+w,y+h),Paint(Paint.FILTER_BITMAP_FLAG))
-            pdf.finishPage(p)
-          } finally { b.recycle() }
-        }
-        file(target).outputStream().use { pdf.writeTo(it) }
-      } finally { pdf.close() }
+      jpegPdf(sources.map{file(it)},file(target),paper)
       Unit
     }
   }

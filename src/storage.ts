@@ -1,3 +1,4 @@
+import {Platform} from 'react-native';
 import * as FS from 'expo-file-system/legacy';
 import * as SQLite from 'expo-sqlite';
 import ScanImage from '../modules/scan-image';
@@ -73,7 +74,11 @@ export async function clearExports(){await FS.deleteAsync(FS.cacheDirectory+'exp
 
 export async function finishScan(page:Page,look:Look){
  const img=await ScanImage.grayPreview(resolve(page.source));
- const corners=detectPaperCorners(img.gray,img.width,img.height)??page.edit.corners;
+ const edges=Platform.OS==='android'?await ScanImage.paperEdges(resolve(page.source)).catch(()=>[]):[];
+ const corners=validCorners(edges)?edges:detectPaperCorners(img.gray,img.width,img.height)??page.edit.corners;
+ const width=img.width*(corners[2]-corners[0]+corners[4]-corners[6]);
+ const height=img.height*(corners[5]-corners[3]+corners[7]-corners[1]);
+ const rotation=validCorners(edges)&&width>height*1.18&&getSetting('portraitBatch','off')==='on'?270:page.edit.rotation;
  const mean=img.gray.reduce((a,b)=>a+b,0)/img.gray.length;
- return changePage(page,scanLook({...page.edit,corners},look,mean));
+ return changePage(page,scanLook({...page.edit,corners,rotation},look,mean));
 }
