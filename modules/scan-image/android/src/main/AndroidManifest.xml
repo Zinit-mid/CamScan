@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <application>
+    <activity android:name="vn.scanviet.image.ReaderActivity" android:exported="false" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     <provider android:name="vn.scanviet.image.ScanUpdateProvider"
         android:authorities="${applicationId}.scanupdate"
         android:exported="false"

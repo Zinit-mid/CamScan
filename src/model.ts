@@ -19,7 +19,7 @@ export function searchDocs(docs:Doc[],term:string,folder:string|null){
   const norm=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
   return docs.filter(d=>(folder===null||d.folder===folder)&&norm(d.name).includes(norm(term))).sort((a,b)=>b.updated-a.updated);
 }
-export const presets={high:{maxSide:3500,quality:96},standard:{maxSide:2400,quality:87},small:{maxSide:1600,quality:70}} as const;
+export const presets={high:{maxSide:3500,quality:96},standard:{maxSide:2800,quality:93},small:{maxSide:1600,quality:70}} as const;
 
 // Native scanner remains available; retakes are always single-page.
 export function scanPageLimit(mode:'single'|'batch',replace=false):number{return replace||mode==='single'?1:60}
@@ -53,4 +53,8 @@ export class StablePage {
   if(now-this.since<950)return false;
   this.captured();return true;
  }
+}
+
+export function exportStem(value:string){
+ return value.trim().replace(/\.(pdf|png|jpe?g)$/i,'').normalize('NFC').replace(/[^\p{L}\p{N} _.-]/gu,'_').slice(0,65).replace(/^[ .]+|[ .]+$/g,'');
 }

@@ -1,4 +1,4 @@
-# CAMSCAN 0.4.0 — mã nguồn thử nghiệm
+# CAMSCAN 0.5.0 — mã nguồn thử nghiệm
 
 Ứng dụng scan ảnh tài liệu offline, tiếng Việt, React Native/Expo SDK 54.
 Đây là bản phát triển; Android có CI build, chưa nghiệm thu đầy đủ trên điện thoại. Không phải bản phát hành chính thức.
@@ -95,3 +95,6 @@ Android thử nghiệm lấy mẫu bề mặt xem trước Expo Camera, không t
 
 ## 0.4.0 Android
 Nhiều trang → Tự động → Kết thúc. Dò nền giấy gần trung tính, nối vùng bằng OpenCV, khớp bốn cạnh độc lập rồi chỉnh phối cảnh. Không chắc thì thử bộ dò cũ hoặc giữ nguyên khung. Chế độ Tự động tăng nét và bù sáng cục bộ. Cài đặt có tùy chọn xoay trái giấy ngang trong phiên chụp hàng loạt (mặc định tắt để bảo toàn giấy ngang). Không xác định hướng chữ. PDF Android nhúng JPEG trực tiếp, khổ giấy theo hướng ảnh. Thử nghiệm trên thiết bị trước khi dùng tài liệu quan trọng.
+
+## 0.5.0
+Xuất tệp → sửa tên riêng trước khi tạo. Android: Xem PDF sau khi tạo hoặc Mở PDF trên điện thoại từ trang chủ. Dùng Trước/Sau và hai ngón để phóng ảnh. Tệp ngoài cần cho phép đọc và truy cập ngẫu nhiên, chưa hỗ trợ mật khẩu. Lưu vào thư mục để giữ bản PDF sau khi dọn cache. Camera dùng JPEG chất lượng tối đa, xuất mặc định Cao, giảm lấy mẫu trước cắt tùy RAM. Chưa thử thiết bị thật.

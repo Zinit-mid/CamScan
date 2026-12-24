@@ -3,12 +3,13 @@ import * as FS from 'expo-file-system/legacy';
 import * as SQLite from 'expo-sqlite';
 import ScanImage from '../modules/scan-image';
 import {detectPaperCorners} from './paperDetection';
-import {scanLook,type Look,defaultEdit,id,validCorners,presets,type Doc,type Page,type Edit} from './model';
+import {exportStem,scanLook,type Look,defaultEdit,id,validCorners,presets,type Doc,type Page,type Edit} from './model';
 const base=FS.documentDirectory+'scanviet/';
 const db=SQLite.openDatabaseSync('scanviet.db');
 db.execSync('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS folders(name TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);');
 export function getSetting(key:string,fallback:string){return db.getFirstSync<{value:string}>('SELECT value FROM settings WHERE key=?',key)?.value??fallback}
 export function setSetting(key:string,value:string){db.runSync('INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)',key,value)}
+export const viewPdf=(uri='')=>ScanImage.viewPdf(uri);
 export const copyToUri=(from:string,to:string)=>ScanImage.copyToUri(from,to);
 export function listDocs():Doc[]{return db.getAllSync<{data:string}>('SELECT data FROM docs').map(x=>JSON.parse(x.data));}
 export function folders():string[]{return db.getAllSync<{name:string}>('SELECT name FROM folders ORDER BY name').map(x=>x.name)}
@@ -50,7 +51,7 @@ export async function erasePage(page:Page){await FS.deleteAsync(resolve(page.sou
 export async function exportDoc(doc:Doc,fmt:'pdf'|'jpg'|'png',paper:'A4'|'A5'|'original',quality:keyof typeof presets,progress:(i:number)=>void){
  if(!doc.pages.length)throw Error('Tài liệu chưa có trang.');
  const dir=FS.cacheDirectory+'exports/'+id()+'/';await ensure(dir);
- const name=doc.name.replace(/[^\p{L}\p{N} _.-]/gu,'_').slice(0,65)||'Tai lieu';
+ const name=exportStem(doc.name);if(!name)throw Error('Nhập tên tệp hợp lệ.');
  const paths:string[]=[];
  try{
  for(let i=0;i<doc.pages.length;i++){

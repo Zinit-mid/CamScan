@@ -30,7 +30,7 @@ export default function BatchCamera({mode,autoCrop,onMode,onSave,onClose,onDone}
    if(!camera.current||!ready||gate.current)return;
    gate.current=true;setWorking(true);
    try{
-    const pic=await camera.current.takePictureAsync({quality:0.96,skipProcessing:false});
+    const pic=await camera.current.takePictureAsync({quality:1,skipProcessing:false});
     if(!pic?.uri)throw Error('Camera chưa trả ảnh.');
     tracker.current.captured();
     const saved=await onSave(pic.uri,look);

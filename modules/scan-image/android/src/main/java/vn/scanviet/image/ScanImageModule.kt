@@ -26,7 +26,9 @@ class ScanImageModule : Module() {
     BitmapFactory.decodeFile(path, bounds)
     require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Ảnh không hợp lệ" }
     var sample = 1
-    while(max(bounds.outWidth,bounds.outHeight)/sample > limit*1.5) sample *= 2
+    val longest=max(bounds.outWidth,bounds.outHeight)
+    val budget=minOf(22000000L,Runtime.getRuntime().maxMemory()/16)
+    while(longest/(sample*2)>=limit || bounds.outWidth.toLong()*bounds.outHeight/sample/sample>budget) sample *= 2
     val raw = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize=sample; inPreferredConfig=Bitmap.Config.ARGB_8888 })
       ?: error("Không đọc được ảnh")
     val orientation = runCatching { ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION,1) }.getOrDefault(1)
@@ -190,6 +192,13 @@ class ScanImageModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("ScanImage")
+    AsyncFunction("viewPdf") { source:String ->
+      val activity=appContext.currentActivity ?: error("Ứng dụng chưa sẵn sàng")
+      val intent=Intent(activity,ReaderActivity::class.java)
+      if(source.isNotEmpty())intent.putExtra("pdf",Uri.fromFile(file(source)).toString())
+      activity.startActivity(intent)
+      Unit
+    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
     // Sample only the camera preview texture, never the screen or its overlays.
     AsyncFunction("sampleCamera") { tag:Int, promise:expo.modules.kotlin.Promise ->
       val react=appContext.reactContext as? com.facebook.react.bridge.ReactContext
