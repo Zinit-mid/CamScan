@@ -6,3 +6,7 @@ android {
   namespace "vn.scanviet.image"
   defaultConfig { versionCode 1; versionName "0.1.0" }
 }
+
+dependencies {
+  implementation("com.facebook.react:react-android:0.81.5")
+}
