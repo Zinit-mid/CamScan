@@ -1,0 +1,63 @@
+import * as FS from 'expo-file-system/legacy';
+import * as SQLite from 'expo-sqlite';
+import ScanImage from '../modules/scan-image';
+import {defaultEdit,id,validCorners,presets,type Doc,type Page,type Edit} from './model';
+const base=FS.documentDirectory+'scanviet/';
+const db=SQLite.openDatabaseSync('scanviet.db');
+db.execSync('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS folders(name TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);');
+export function getSetting(key:string,fallback:string){return db.getFirstSync<{value:string}>('SELECT value FROM settings WHERE key=?',key)?.value??fallback}
+export function setSetting(key:string,value:string){db.runSync('INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)',key,value)}
+export const copyToUri=(from:string,to:string)=>ScanImage.copyToUri(from,to);
+export function listDocs():Doc[]{return db.getAllSync<{data:string}>('SELECT data FROM docs').map(x=>JSON.parse(x.data));}
+export function folders():string[]{return db.getAllSync<{name:string}>('SELECT name FROM folders ORDER BY name').map(x=>x.name)}
+export function addFolder(name:string){db.runSync('INSERT OR IGNORE INTO folders(name) VALUES (?)',name.trim())}
+export function saveDoc(doc:Doc){db.runSync('INSERT OR REPLACE INTO docs(id,data) VALUES (?,?)',doc.id,JSON.stringify(doc))}
+export async function removeDoc(doc:Doc){db.runSync('DELETE FROM docs WHERE id=?',doc.id);await FS.deleteAsync(base+doc.id,{idempotent:true})}
+export function newDoc(folder=''):Doc{return {id:id(),name:'Tài liệu '+new Date().toLocaleString('vi-VN'),folder,updated:Date.now(),pages:[]}}
+export function resolve(relative:string){return base+relative}
+async function ensure(dir:string){await FS.makeDirectoryAsync(dir,{intermediates:true})}
+async function render(path:string,dest:string,edit:Edit,maxSide:number,quality:number,format='jpg'){
+ if(!validCorners(edit.corners)) throw Error('Bốn góc phải tạo thành vùng hợp lệ.');
+ return ScanImage.render(resolve(path),dest,JSON.stringify({...edit,maxSide,quality,format}));
+}
+export async function addPage(doc:Doc,uri:string):Promise<Page>{
+ const pid=id();const root=doc.id+'/'+pid+'/';await ensure(resolve(root));
+ const source=root+'original.image';const sourcePreview=root+'source.jpg';const preview=root+'preview.jpg';
+ try{
+ await FS.copyAsync({from:uri.startsWith('/')?'file://'+uri:uri,to:resolve(source)});
+ const size=await render(source,resolve(sourcePreview),defaultEdit(),1200,93);
+ await FS.copyAsync({from:resolve(sourcePreview),to:resolve(preview)});
+ return {id:pid,source,sourcePreview,preview,width:size.width,height:size.height,sourceWidth:size.width,sourceHeight:size.height,edit:defaultEdit()};
+ }catch(e){await FS.deleteAsync(resolve(root),{idempotent:true});throw e;}
+}
+export async function changePage(page:Page,edit:Edit):Promise<Page>{
+ const preview=page.source.slice(0,page.source.lastIndexOf('/')+1)+'preview-'+id()+'.jpg';
+ const size=await render(page.source,resolve(preview),edit,1200,93);
+ return {...page,preview,edit,...size};
+}
+export async function cleanupOldPreview(page:Page){await FS.deleteAsync(resolve(page.preview),{idempotent:true})}
+export async function erasePage(page:Page){await FS.deleteAsync(resolve(page.source.slice(0,page.source.lastIndexOf('/')+1)),{idempotent:true});if(page.previous)await erasePage(page.previous)}
+export async function exportDoc(doc:Doc,fmt:'pdf'|'jpg'|'png',paper:'A4'|'A5'|'original',quality:keyof typeof presets,progress:(i:number)=>void){
+ if(!doc.pages.length)throw Error('Tài liệu chưa có trang.');
+ const dir=FS.cacheDirectory+'exports/'+id()+'/';await ensure(dir);
+ const name=doc.name.replace(/[^\p{L}\p{N} _.-]/gu,'_').slice(0,65)||'Tai lieu';
+ const paths:string[]=[];
+ try{
+ for(let i=0;i<doc.pages.length;i++){
+   const p=doc.pages[i], path=dir+name+'-'+String(i+1).padStart(3,'0')+'.'+(fmt==='png'?'png':'jpg');
+   await render(p.source,path,p.edit,presets[quality].maxSide,presets[quality].quality,fmt==='png'?'png':'jpg');
+   paths.push(path);progress(i+1);
+ }
+ if(fmt==='pdf'){
+   const out=dir+name+'.pdf';await ScanImage.pdf(paths,out,paper);
+   for(const p of paths)await FS.deleteAsync(p,{idempotent:true});
+   return [out];
+ }
+ return paths;
+ }catch(e){await FS.deleteAsync(dir,{idempotent:true});throw e;}
+}
+export async function storageInfo(){
+ let bytes=0;async function walk(uri:string){const info=await FS.getInfoAsync(uri);if(!info.exists)return;if(info.isDirectory){for(const child of await FS.readDirectoryAsync(uri))await walk(uri+'/'+child)}else bytes+=info.size??0;}
+ await walk(base);return {bytes,free:await FS.getFreeDiskStorageAsync()};
+}
+export async function clearExports(){await FS.deleteAsync(FS.cacheDirectory+'exports/',{idempotent:true})}

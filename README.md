@@ -1,1 +1,68 @@
-# CamScan
+# Scan Việt 0.1.0 — mã nguồn thử nghiệm
+
+Ứng dụng scan ảnh tài liệu offline, tiếng Việt, React Native/Expo SDK 54.
+Đây là bản phát triển chưa được biên dịch native hoàn chỉnh hoặc nghiệm thu trên điện thoại. Không phải bản phát hành chính thức.
+
+## Kiến trúc
+
+- `src/App.tsx`: giao diện thư viện, native scanner, camera dự phòng, chọn ảnh, xem/chỉnh trang, kéo đổi thứ tự, thư mục, tìm kiếm, cài đặt, xuất.
+- `src/model.ts`: cấu trúc Document/Page/Edit, kiểm tra tứ giác lồi, tìm kiếm không dấu, mức chất lượng.
+- `src/storage.ts`: SQLite với WAL, lưu từng trang ngay sau khi copy thành công; ảnh gốc và bản xem trước lưu trong sandbox riêng; đường dẫn tương đối giúp tránh lỗi đổi vị trí sandbox iOS.
+- `modules/scan-image`: Expo native module; Android Kotlin dùng Bitmap/Matrix.setPolyToPoly, ColorMatrix, PdfDocument; iOS Swift dùng CoreImage, CGImageSource và UIGraphicsPDFRenderer. Xử lý ảnh từng trang, không tạo ảnh giả, không OCR.
+- `tests/model.test.ts`: kiểm thử logic độc lập thiết bị.
+- `.github/workflows/android-test.yml`: CI build APK arm64 dùng ký thử nghiệm do Expo tạo, không phát hành GitHub Release.
+
+Mỗi ảnh gốc do native scanner hoặc picker trả về được sao chép trực tiếp vào thư mục tài liệu. Native scanner chỉ trả ảnh đã cắt, không trả toàn bộ khung hình camera; dùng Camera thường hoặc nhập ảnh nếu cần giữ toàn bộ khung hình. Xoay/chỉnh góc/lọc ảnh không ghi đè bản gốc. Chụp lại giữ lần chụp trước; có thể phục hồi từ màn chỉnh sửa. Xóa tài liệu là thao tác chủ động có xác nhận.
+
+## Build Android (Windows, Linux)
+
+Cài Node 22+, JDK 17, Android Studio và Android SDK (chấp nhận license, platform/Build Tools/NDK theo phiên bản Expo SDK 54). Thiết lập ANDROID_HOME và adb. Mạng cần cho tải thư viện, Gradle, SDK và lần chuẩn bị scanner đầu tiên.
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npx expo prebuild --platform android --no-install
+npx expo run:android
+```
+
+Dev build: chạy `npm start` và kết nối máy dev, chỉ phục vụ phát triển. Muốn sử dụng độc lập offline, build APK release nội bộ:
+
+```bash
+cd android
+./gradlew :app:assembleRelease
+# Windows: gradlew.bat :app:assembleRelease
+```
+
+APK tại `android/app/build/outputs/apk/release/`. Cấu hình sinh tự động của Expo thường ký release bằng debug key, chỉ sử dụng kiểm thử; không đưa lên Store. Kiểm tra chữ ký bằng apksigner trước khi phân phối. Build arm64 trong CI; muốn hỗ trợ thêm ABI thì thay biến reactNativeArchitectures. Lần đầu mở native scanner trên Android cần Google Play Services hỗ trợ và tải tài nguyên đầy đủ. Với máy không GMS, camera thường + chỉnh góc thủ công là giải pháp tạm thời; chưa có tự nhận diện mép offline bằng CameraX/OpenCV.
+
+## Build iOS/iPadOS
+Cần macOS, Xcode tương thích Expo SDK 54, CocoaPods, Apple signing.
+```bash
+npm ci
+npx expo prebuild --platform ios --no-install
+npx pod-install
+npx expo run:ios --device
+```
+Chưa xác minh compile Swift, ký hay cài iOS. Native scanner VisionKit phụ thuộc thiết bị và ngôn ngữ hệ điều hành. Không cần tài khoản trong app.
+
+## Quyền riêng tư
+Không có endpoint upload, OCR, tài khoản, analytics hoặc server của app; Expo OTA tắt. Android chặn quyền microphone, bộ nhớ đọc/ghi cũ và media audio/video, tắt backup Android; CAMERA dùng cho phương án dự phòng. INTERNET mặc định của React Native/Expo không đồng nghĩa gửi tài liệu; cần kiểm tra merged manifest và network trace trên release. Hệ điều hành/Google Play Services có thể tự tải tài nguyên hoặc backup dữ liệu theo thiết lập hệ thống, chưa kiểm chứng chính sách iOS backup. Chia sẻ tệp là do người dùng chủ động. Gỡ app có thể xóa tài liệu chưa xuất.
+
+## Sử dụng
+1. Scan tài liệu hoặc nhập ảnh; dùng camera thường nếu máy scan chưa sẵn sàng.
+2. Mở trang, chỉnh góc, xoay, lọc; bấm Áp dụng để tạo bản xem trước. Bấm Khôi phục để về ảnh nhận ban đầu.
+3. Kéo tay nắm dưới thumbnail hoặc nút mũi tên để sắp xếp; đặt tên, chọn thư mục.
+4. Xuất PDF/JPG/PNG, chọn khổ PDF A4/A5/tỉ lệ gốc, chọn chất lượng.
+5. Xem thumbnail trước khi xuất; chia sẻ file đã tạo hoặc lưu tất cả vào thư mục trên Android. iOS dùng Share → Save to Files.
+6. Cài đặt: giao diện sáng/tối/hệ thống, dung lượng, xóa bản xuất tạm (không xóa tài liệu).
+
+Giới hạn: xử lý giảm bóng bản đầu là tăng gamma toàn ảnh, không phải thuật toán khử bóng cục bộ. Bộ lọc trắng đen ngưỡng cố định có thể mất nét nhỏ; mặc định ảnh gốc. Render tối đa 3500 px ở chất lượng cao; PNG không có điều chỉnh nén theo chất lượng, chỉ độ phân giải. Xem trước PDF hiện là ảnh từng trang trước khi tạo, chưa có trình đọc PDF tích hợp. Điều khiển flash, nhận diện mép và chụp tự động trong native scanner phụ thuộc native UI; không có API cờ riêng từ plugin. Ngôn ngữ của màn native theo hệ điều hành. Tương tác, R/W thực tế, hiệu năng, chất lượng ảnh và bảo mật chưa được xác nhận bằng điện thoại thật.
+
+## Kiểm thử và phát hành
+Xem TEST-REPORT.md và DEPENDENCIES.md. Chỉ sau khi build native thành công và vượt checklist thiết bị mới coi là bản thử nghiệm ổn định. Sau khi user cung cấp repo GitHub riêng, đưa mã nguồn và workflow vào repo; không tạo release chính thức trước nghiệm thu.
+
+## Kết nối với PC Tool Rust (kế hoạch)
+Chi tiết kiến trúc, lộ trình và tiêu chí nghiệm thu tại [docs/SCANVIET-CONNECT.md](docs/SCANVIET-CONNECT.md). Chưa triển khai truyền tệp. CI Android thực hiện khi push main hoặc chạy thủ công. APK kiểm thử chưa phải release chính thức.
+
+Repository chính thức: https://github.com/Zinit-mid/CamScan (tên repo CamScan; tên ứng dụng Scan Việt).
