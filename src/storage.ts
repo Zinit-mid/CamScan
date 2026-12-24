@@ -85,3 +85,14 @@ export async function finishScan(page:Page,look:Look){
  if(look==='auto'&&validCorners(edges)&&Platform.OS==='android')tone.shadow=true;
  return changePage(page,tone);
 }
+
+export function moveMany(items:Doc[],folder:string){
+ db.withTransactionSync(()=>{
+  if(folder)addFolder(folder);
+  for(const item of items){
+   const current=db.getFirstSync<{data:string}>('SELECT data FROM docs WHERE id=?',item.id);
+   if(!current)throw Error('Danh sách đã thay đổi. Hãy chọn lại tài liệu.');
+   saveDoc({...JSON.parse(current.data),folder});
+  }
+ });
+}

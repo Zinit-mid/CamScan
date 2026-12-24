@@ -58,3 +58,7 @@ export class StablePage {
 export function exportStem(value:string){
  return value.trim().replace(/\.(pdf|png|jpe?g)$/i,'').normalize('NFC').replace(/[^\p{L}\p{N} _.-]/gu,'_').slice(0,65).replace(/^[ .]+|[ .]+$/g,'');
 }
+
+export function toggleDoc(ids:string[],id:string):string[]{
+ return ids.includes(id)?ids.filter(v=>v!==id):[...ids,id];
+}

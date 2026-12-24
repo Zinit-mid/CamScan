@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Modal,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Switch,Text,TextInput,useColorScheme,useWindowDimensions,View} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
-import {PaperProvider,MD3LightTheme,MD3DarkTheme,Button,IconButton,Searchbar,ProgressBar} from 'react-native-paper';
+import {PaperProvider,MD3LightTheme,MD3DarkTheme,Button,IconButton,Searchbar,ProgressBar,Checkbox} from 'react-native-paper';
 import {exportStem,copyTone,type Look} from './model';
 import BatchCamera,{type CaptureMode} from './BatchCamera';
 import {APP_VERSION,checkUpdate,downloadAndInstall} from './updater';
@@ -11,7 +11,7 @@ import * as Picker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import * as FS from 'expo-file-system/legacy';
 import DocumentScanner,{ResponseType} from 'react-native-document-scanner-plugin';
-import {defaultEdit,reorder,searchDocs,validCorners,presets,scanPageLimit,appendCapturedPage,type Doc,type Page,type Edit,type Filter} from './model';
+import {defaultEdit,reorder,searchDocs,toggleDoc,validCorners,presets,scanPageLimit,appendCapturedPage,type Doc,type Page,type Edit,type Filter} from './model';
 import * as store from './storage';
 type Choice = 'system'|'light'|'dark';
 type Format = 'pdf'|'jpg'|'png';
@@ -32,6 +32,14 @@ function AppContent(){
  const [folders,setFolders]=useState(()=>store.folders());
  const [folder,setFolder]=useState<string|null>(null);
  const [query,setQuery]=useState('');
+ const [ids,select]=useState<string[]>([]);
+ const [moveOpen,setMoveOpen]=useState(false);
+ const [destination,setDestination]=useState('');
+ const visibleDocs=searchDocs(docs,query,folder);
+ const selected=visibleDocs.filter(doc=>ids.includes(doc.id));
+ const toggle=(id:string)=>select(old=>toggleDoc(old,id));
+ const changeFolder=(value:string|null)=>{select([]);setFolder(value)};
+
  const [current,setCurrent]=useState<string|null>(null);
  const [pageId,setPageId]=useState<string|null>(null);
  const [busy,setBusy]=useState('');
@@ -70,6 +78,30 @@ function AppContent(){
  const reviewPage=(page:Page,manual:boolean)=>{
   setPageId(page.id);setEditing(manual?{...page.edit,corners:[...page.edit.corners]}:null);setCrop(manual);setCornerDragging(false);
   requestAnimationFrame(()=>editorScroll.current?.scrollTo({y:0,animated:false}));
+ };
+ useEffect(()=>{if(current||cameraOpen)select([])},[current,cameraOpen]);
+ const moveSelected=(target:string)=>{
+  if(!selected.length)return;
+  setMoveOpen(false);
+  void run('Đang chuyển tài liệu…',async()=>{
+   store.moveMany(selected,target);
+   setFolders(store.folders());refresh();select([]);setDestination('');
+   Alert.alert('Đã chuyển '+selected.length+' tài liệu',target||'Chưa phân loại');
+  });
+ };
+ const deleteSelected=()=>{
+  if(!selected.length)return;
+  Alert.alert('Xóa '+selected.length+' tài liệu?', 'Tất cả trang và ảnh gốc trong các tài liệu đã chọn sẽ bị xóa khỏi ứng dụng. Không thể hoàn tác.',[
+   {text:'Hủy',style:'cancel'},
+   {text:'Xóa',style:'destructive',onPress:()=>void run('Đang xóa…',async()=>{
+    let failed=0;
+    try{for(const [i,item] of selected.entries()){
+     setBusy('Đang xóa '+(i+1)+' / '+selected.length);
+     try{await store.removeDoc(item)}catch{failed++}
+    }}finally{select([]);refresh()}
+    if(failed)throw Error('Không thể xóa đầy đủ '+failed+' tài liệu. Hãy kiểm tra lại bộ nhớ.');
+   })}
+  ]);
  };
  const openCamera=(mode:CaptureMode,replace?:Page,autoCrop=false)=>{
   if(lock.current)return;
@@ -202,7 +234,7 @@ function AppContent(){
   </View>
   {!d?<ScrollView contentContainerStyle={{paddingHorizontal:18,paddingTop:4,paddingBottom:30,gap:18}}>
    {Platform.OS==='android'&&<Button mode="contained-tonal" icon="file-pdf-box" onPress={()=>void run('',()=>store.viewPdf())}>Mở PDF trên điện thoại</Button>}
-   <Searchbar value={query} onChangeText={setQuery} placeholder="Tìm tài liệu của bạn" style={{backgroundColor:c.panel,borderWidth:1,borderColor:c.line,borderRadius:16}} inputStyle={{fontSize:15}}/>
+   <Searchbar value={query} onChangeText={s=>{select([]);setQuery(s)}} placeholder="Tìm tài liệu của bạn" style={{backgroundColor:c.panel,borderWidth:1,borderColor:c.line,borderRadius:16}} inputStyle={{fontSize:15}}/>
    <View style={{backgroundColor:dark?'#183744':'#133a52',borderRadius:22,padding:20,gap:16}}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View style={{flex:1}}><Text style={{color:'#9ae5d6',fontSize:12,fontWeight:'700'}}>QUÉT TÀI LIỆU</Text><Text style={{color:'#fff',fontSize:24,fontWeight:'800',marginTop:4}}>Tạo bản scan</Text></View><IconButton icon="scanner" iconColor="#9ae5d6" size={36}/></View>
     <View style={{flexDirection:'row',gap:10}}>
@@ -216,15 +248,17 @@ function AppContent(){
     <Button style={{flex:1}} mode="contained-tonal" icon="folder-plus-outline" onPress={()=>setFolderDialog(true)}>Thư mục mới</Button>
    </View>
    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}}>
-    {btn('Tất cả',()=>setFolder(null),folder===null,true)}{btn('Chưa phân loại',()=>setFolder(''),folder==='',true)}
-    {folders.map(f=><React.Fragment key={f}>{btn(f,()=>setFolder(f),folder===f,true)}</React.Fragment>)}
+    {btn('Tất cả',()=>changeFolder(null),folder===null,true)}{btn('Chưa phân loại',()=>changeFolder(''),folder==='',true)}
+    {folders.map(f=><React.Fragment key={f}>{btn(f,()=>changeFolder(f),folder===f,true)}</React.Fragment>)}
    </ScrollView>
    <View style={{...row,justifyContent:'space-between'}}>{heading('Tài liệu gần đây')}{muted(searchDocs(docs,query,folder).length+' tài liệu')}</View>
    {searchDocs(docs,query,folder).length===0&&<View style={card}><View style={{alignItems:'center',paddingVertical:20,gap:8}}><IconButton icon="file-document-outline" size={34} iconColor={c.primary} mode="contained-tonal"/><Text style={{color:c.ink,fontWeight:'700',fontSize:17}}>Chưa có tài liệu</Text>{muted('Chụp một trang hoặc nhiều trang để bắt đầu.')}</View></View>}
-   {searchDocs(docs,query,folder).map(doc=><Pressable key={doc.id} onPress={()=>open(doc)} style={{...card,...row,flexWrap:'nowrap'}}>
+   {visibleDocs.map(doc=><View key={doc.id} style={{...card,padding:10,...row,gap:2,flexWrap:'nowrap',borderColor:ids.includes(doc.id)?c.primary:c.line}}>
+    <Pressable accessibilityRole="checkbox" accessibilityLabel={'Chọn '+doc.name} accessibilityState={{checked:ids.includes(doc.id)}} onPress={()=>toggle(doc.id)} style={{width:44,minHeight:60,alignItems:'center',justifyContent:'center'}}><View pointerEvents="none"><Checkbox.Android status={ids.includes(doc.id)?'checked':'unchecked'} color={c.primary} uncheckedColor={c.muted}/></View></Pressable>
+    <Pressable onPress={()=>selected.length?toggle(doc.id):open(doc)} onLongPress={()=>toggle(doc.id)} style={{...row,flex:1,flexWrap:'nowrap'}}>
     {doc.pages[0]?<Image source={store.resolve(doc.pages[0].preview)} style={{width:66,height:88,backgroundColor:'#dce5e2',borderRadius:7}} contentFit="contain"/>:<View style={{width:66,height:88,backgroundColor:c.soft,borderRadius:7}}/>}
     <View style={{flex:1,gap:6}}><Text style={{fontSize:17,color:c.ink,fontWeight:'700'}} numberOfLines={2}>{doc.name}</Text>{muted(doc.pages.length+' trang · '+(doc.folder||'Chưa phân loại'))}{muted(new Date(doc.updated).toLocaleDateString('vi-VN'))}</View><Text style={{color:c.primary,fontSize:24}}>›</Text>
-   </Pressable>)}
+   </Pressable></View>)}
   </ScrollView>:<ScrollView ref={editorScroll} scrollEnabled={!cornerDragging} contentContainerStyle={{padding:12,gap:10}}>
    <TextInput style={input} value={d.name} onChangeText={name=>commit({...d,name})} placeholder="Tên tài liệu" placeholderTextColor={c.muted}/>
    <ScrollView horizontal contentContainerStyle={{gap:7}}>{btn('Chưa phân loại',()=>commit({...d,folder:''}),d.folder==='',true)}{folders.map(f=><React.Fragment key={f}>{btn(f,()=>commit({...d,folder:f}),d.folder===f,true)}</React.Fragment>)}</ScrollView>
@@ -253,7 +287,25 @@ function AppContent(){
    <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Button mode="contained" icon="camera-plus-outline" onPress={()=>openCamera('batch',undefined,true)}>Chụp liên tục</Button><Button mode="contained-tonal" icon="auto-fix" onPress={()=>void capture('scan',undefined,'batch')}>Quét tự động</Button><Button mode="contained-tonal" icon="camera-outline" onPress={()=>openCamera('batch')}>Camera thủ công</Button><Button mode="contained-tonal" icon="image-plus" onPress={()=>void capture('import')}>Nhập ảnh</Button></View>
    {btn('Xóa tài liệu',remove,false,true)}
   </ScrollView>}
-  <Modal visible={folderDialog} transparent animationType="fade" onRequestClose={()=>setFolderDialog(false)}><View style={styles.overlay}><View style={{...card,gap:14,width:'90%',maxWidth:480}}>{heading('Thư mục mới')}<TextInput style={input} value={newFolder} onChangeText={setNewFolder} placeholder="Tên thư mục" placeholderTextColor={c.muted}/><View style={row}>{btn('Hủy',()=>setFolderDialog(false))}{btn('Tạo',()=>{store.addFolder(newFolder);setFolders(store.folders());setFolder(newFolder.trim());setNewFolder('');setFolderDialog(false)},true,false,!newFolder.trim())}</View></View></View></Modal>
+  {!d&&selected.length>0&&<View style={{backgroundColor:c.panel,paddingHorizontal:14,paddingVertical:8,borderTopWidth:1,borderColor:c.line}}>
+   <View style={{...row,justifyContent:'space-between'}}><Text style={{color:c.ink,fontWeight:'700'}}>Đã chọn {selected.length}/{visibleDocs.length}</Text>
+    {selected.length<visibleDocs.length&&<Button compact onPress={()=>select(visibleDocs.map(x=>x.id))}>Chọn tất cả</Button>}
+    <Button compact onPress={()=>select([])}>Bỏ chọn</Button></View>
+   <View style={row}><Button mode="contained" icon="folder-move" onPress={()=>{setDestination('');setMoveOpen(true)}}>Chuyển thư mục</Button>
+   <Button mode="contained" buttonColor="#b32636" textColor="#fff" icon="delete-outline" onPress={deleteSelected}>Xóa</Button></View>
+  </View>}
+  <Modal visible={moveOpen} transparent animationType="fade" onRequestClose={()=>setMoveOpen(false)}>
+   <View style={styles.overlay}><View style={{...card,width:'100%',maxWidth:480,maxHeight:'85%',gap:10}}>
+    {heading('Chuyển '+selected.length+' tài liệu')}
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8}}>
+     {['',...folders].map(target=><Pressable key={target} accessibilityRole="button" onPress={()=>moveSelected(target)} style={{padding:14,backgroundColor:c.soft,borderRadius:12}}><Text style={{color:c.ink,fontSize:16}}>{target||'Chưa phân loại'}</Text></Pressable>)}
+     <TextInput value={destination} onChangeText={setDestination} style={input} placeholder="Tên thư mục mới" placeholderTextColor={c.muted}/>
+     {btn('Tạo và chuyển',()=>moveSelected(destination.trim()),true,false,!destination.trim())}
+    </ScrollView>
+    {btn('Hủy',()=>setMoveOpen(false))}
+   </View></View>
+  </Modal>
+  <Modal visible={folderDialog} transparent animationType="fade" onRequestClose={()=>setFolderDialog(false)}><View style={styles.overlay}><View style={{...card,gap:14,width:'90%',maxWidth:480}}>{heading('Thư mục mới')}<TextInput style={input} value={newFolder} onChangeText={setNewFolder} placeholder="Tên thư mục" placeholderTextColor={c.muted}/><View style={row}>{btn('Hủy',()=>setFolderDialog(false))}{btn('Tạo',()=>{store.addFolder(newFolder);setFolders(store.folders());changeFolder(newFolder.trim());setNewFolder('');setFolderDialog(false)},true,false,!newFolder.trim())}</View></View></View></Modal>
   <Modal visible={settings} animationType="slide" onRequestClose={()=>setSettings(false)}><SafeAreaView style={{flex:1,backgroundColor:c.bg}}><ScrollView contentContainerStyle={{padding:20,gap:18}}>{heading('Cài đặt')}{btn('‹ Quay lại',()=>setSettings(false))}<View style={{...card,gap:12}}>{heading('Phiên bản ứng dụng')}{muted('CAMSCAN '+APP_VERSION+' · Bản thử nghiệm')}{Platform.OS==='android'?<><Button mode="contained" icon="update" loading={updateBusy} disabled={updateBusy} onPress={()=>void checkVersion()}>Kiểm tra cập nhật</Button>{updateStatus?muted(updateStatus):null}{updateBusy&&<ProgressBar progress={updateProgress/100} indeterminate={updateProgress===0} color={c.primary}/>}
  {update&&<><Text style={{color:c.ink,fontWeight:'700'}}>Phiên bản mới {update.version} · {mb(update.size)}</Text>{update.notes?muted(update.notes):null}<Button mode="contained-tonal" icon="download" disabled={updateBusy} onPress={()=>void installVersion()}>Tải và cài đặt cập nhật</Button></>}</>:muted('iOS cập nhật qua kênh phân phối phù hợp.')}</View><View style={{...card,gap:12}}>{Platform.OS==='android'&&<View style={row}><Text style={{flex:1,color:c.ink}}>Chụp nhiều trang: xoay trái 90° khi nhận diện giấy nằm ngang</Text><Switch value={portrait} onValueChange={v=>{setPortrait(v);store.setSetting('portraitBatch',v?'on':'off')}}/></View>}{heading('Giao diện')}{choice(['system','light','dark'] as Choice[],theme,v=>{setTheme(v);store.setSetting('theme',v)},v=>({system:'Hệ thống',light:'Sáng',dark:'Tối'}[v]))}</View><View style={{...card,gap:12}}>{heading('Dung lượng')}{muted('Tài liệu: '+mb(space.bytes))}{muted('Còn trống: '+mb(space.free))}{btn('Dọn tệp xuất tạm',()=>void run('Đang dọn…',async()=>{await store.clearExports();setExports([]);setSpace(await store.storageInfo())}))}</View><View style={card}>{heading('Quyền riêng tư')}{muted('Không tài khoản. Không OCR. Tài liệu nằm trong bộ nhớ riêng của ứng dụng. Gỡ ứng dụng có thể làm mất tài liệu chưa xuất. Máy scan native Android có thể cần kết nối lần đầu.')}</View></ScrollView></SafeAreaView></Modal>
   <Modal visible={exportOpen} animationType="slide" onRequestClose={()=>!busy&&setExportOpen(false)}><SafeAreaView style={{flex:1,backgroundColor:c.bg}}><ScrollView contentContainerStyle={{padding:20,gap:16}}>{heading('Xuất tài liệu')}{btn('‹ Quay lại',()=>setExportOpen(false))}{muted((d?.pages.length??0)+' trang theo thứ tự hiện tại')}
