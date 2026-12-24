@@ -1,7 +1,7 @@
-# Scan Việt 0.1.0 — mã nguồn thử nghiệm
+# Scan Việt 0.2.1 — mã nguồn thử nghiệm
 
 Ứng dụng scan ảnh tài liệu offline, tiếng Việt, React Native/Expo SDK 54.
-Đây là bản phát triển chưa được biên dịch native hoàn chỉnh hoặc nghiệm thu trên điện thoại. Không phải bản phát hành chính thức.
+Đây là bản phát triển; Android có CI build, chưa nghiệm thu đầy đủ trên điện thoại. Không phải bản phát hành chính thức.
 
 ## Kiến trúc
 
@@ -10,7 +10,7 @@
 - `src/storage.ts`: SQLite với WAL, lưu từng trang ngay sau khi copy thành công; ảnh gốc và bản xem trước lưu trong sandbox riêng; đường dẫn tương đối giúp tránh lỗi đổi vị trí sandbox iOS.
 - `modules/scan-image`: Expo native module; Android Kotlin dùng Bitmap/Matrix.setPolyToPoly, ColorMatrix, PdfDocument; iOS Swift dùng CoreImage, CGImageSource và UIGraphicsPDFRenderer. Xử lý ảnh từng trang, không tạo ảnh giả, không OCR.
 - `tests/model.test.ts`: kiểm thử logic độc lập thiết bị.
-- `.github/workflows/android-test.yml`: CI build APK arm64 dùng ký thử nghiệm do Expo tạo, không phát hành GitHub Release.
+- `.github/workflows/android-test.yml`: CI build APK arm64 dùng ký thử nghiệm do Expo tạo, tạo GitHub prerelease khi CI đạt.
 
 Mỗi ảnh gốc do native scanner hoặc picker trả về được sao chép trực tiếp vào thư mục tài liệu. Native scanner chỉ trả ảnh đã cắt, không trả toàn bộ khung hình camera; dùng Camera thường hoặc nhập ảnh nếu cần giữ toàn bộ khung hình. Xoay/chỉnh góc/lọc ảnh không ghi đè bản gốc. Chụp lại giữ lần chụp trước; có thể phục hồi từ màn chỉnh sửa. Xóa tài liệu là thao tác chủ động có xác nhận.
 
@@ -75,3 +75,10 @@ Repository chính thức: https://github.com/Zinit-mid/CamScan (tên repo CamSca
 - Từ 0.1.0 lên 0.2.0 cần cài APK một lần do 0.1.0 chưa có trình cập nhật. Bản thử nghiệm vẫn dùng khóa debug của bản 0.1.0 để cài đè (khóa debug không thích hợp cho phát hành chính thức); trước production cần khóa riêng bền vững, quy trình chuyển đổi/sao lưu dữ liệu và xác minh chữ ký.
 - Bản cập nhật chỉ tải từ URL GitHub CamScan chính xác và yêu cầu digest do GitHub cung cấp; không tự cài ngầm. Không yêu cầu kết nối mạng cho camera thường.
 - Chưa kiểm thử camera và trình cài đặt trên thiết bị thật. Chưa mở rộng kết nối PC Tool.
+
+## 0.2.1 — Khôi phục luồng scan tài liệu
+- Một trang và Nhiều trang mở native scanner có tự căn mép như 0.1.0. Một trang giới hạn 1 ảnh trên Android; iOS phụ thuộc VisionKit.
+- Camera thủ công giữ ảnh toàn khung, chụp liên tiếp và mở chỉnh bốn góc trang đầu sau khi hoàn tất. Có thể chọn thumbnail để chỉnh các trang còn lại.
+- Chỉnh khung và làm nét/bộ lọc ở ngay phía trên ảnh; bộ lọc nhanh áp dụng từng trang, ảnh gốc không bị ghi đè. Vẫn giữ xoay, khôi phục, chụp lại, chỉnh độ sáng/tương phản/độ nét, giảm tối và quản lý nhiều trang.
+- Native scanner chỉ cung cấp ảnh đã cắt; không có nhận diện mép tự động trong camera thủ công. Không thay đổi dữ liệu SQLite hoặc định dạng tài liệu.
+- Cập nhật qua Cài đặt → Kiểm tra cập nhật, internet chỉ cho thao tác cập nhật và tài nguyên native scanner lần đầu.

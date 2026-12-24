@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Modal,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Switch,Text,TextInput,useColorScheme,View} from 'react-native';
+import {ActivityIndicator,Alert,Modal,PanResponder,Platform,Pressable,ScrollView,StyleSheet,Switch,Text,TextInput,useColorScheme,useWindowDimensions,View} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
 import {PaperProvider,MD3LightTheme,MD3DarkTheme,Button,IconButton,Searchbar,ProgressBar} from 'react-native-paper';
@@ -10,7 +10,7 @@ import * as Picker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import * as FS from 'expo-file-system/legacy';
 import DocumentScanner,{ResponseType} from 'react-native-document-scanner-plugin';
-import {defaultEdit,reorder,searchDocs,validCorners,presets,type Doc,type Page,type Edit,type Filter} from './model';
+import {defaultEdit,reorder,searchDocs,validCorners,presets,scanPageLimit,type Doc,type Page,type Edit,type Filter} from './model';
 import * as store from './storage';
 type Choice = 'system'|'light'|'dark';
 type Format = 'pdf'|'jpg'|'png';
@@ -21,6 +21,8 @@ const err=(e:unknown)=>e instanceof Error?e.message:String(e);
 const mb=(n:number)=>(n/1024/1024).toFixed(1)+' MB';
 function AppContent(){
  const sys=useColorScheme();
+ const {height:screenHeight}=useWindowDimensions();
+ const editorScroll=useRef<ScrollView>(null);
  const [theme,setTheme]=useState<Choice>(()=>store.getSetting('theme','system') as Choice);
  const dark=theme==='dark'||(theme==='system'&&sys==='dark');
  const c=dark?{bg:'#101a25',panel:'#1c2936',ink:'#edf5fa',muted:'#a4b7c8',line:'#314454',primary:'#71dfc8',on:'#092d35',soft:'#253b48'}:{bg:'#f3f6fa',panel:'#ffffff',ink:'#132a3d',muted:'#61758a',line:'#dbe5ed',primary:'#087d72',on:'#ffffff',soft:'#e4efef'};
@@ -47,6 +49,9 @@ function AppContent(){
  const [cameraOpen,setCameraOpen]=useState(false);
  const [cameraMode,setCameraMode]=useState<CaptureMode>('batch');
  const cameraDoc=useRef<Doc|null>(null);
+ const cameraFirst=useRef<Page|null>(null);
+ const cameraReplace=useRef<Page|null>(null);
+ const [cornerDragging,setCornerDragging]=useState(false);
  const [update,setUpdate]=useState<UpdateAsset|null>(null);
  const [updateBusy,setUpdateBusy]=useState(false);
  const [updateProgress,setUpdateProgress]=useState(0);
@@ -57,18 +62,30 @@ function AppContent(){
  const refresh=()=>setDocs(store.listDocs());
  const commit=(doc:Doc)=>{store.saveDoc({...doc,updated:Date.now()});refresh()};
  const run=async(label:string,fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(label);try{await fn()}catch(e){Alert.alert('Không thể thực hiện',err(e))}finally{lock.current=false;setBusy('')}};
- const openCamera=(mode:CaptureMode)=>{
-  if(lock.current)return;
-  cameraDoc.current=d??store.newDoc(folder??'');
-  setCameraMode(mode);setCameraOpen(true);
+ const reviewPage=(page:Page,manual:boolean)=>{
+  setPageId(page.id);setEditing(manual?{...page.edit,corners:[...page.edit.corners]}:null);setCrop(manual);setCornerDragging(false);
+  requestAnimationFrame(()=>editorScroll.current?.scrollTo({y:0,animated:false}));
  };
- const finishCamera=()=>{setCameraOpen(false);cameraDoc.current=null;setEditing(null);setCrop(false)};
+ const openCamera=(mode:CaptureMode,replace?:Page)=>{
+  if(lock.current)return;
+  cameraDoc.current=d??store.newDoc(folder??'');cameraFirst.current=null;cameraReplace.current=replace??null;
+  setCameraMode(replace?'single':mode);setCameraOpen(true);
+ };
+ const finishCamera=()=>{
+  const first=cameraFirst.current;
+  setCameraOpen(false);cameraDoc.current=null;cameraFirst.current=null;cameraReplace.current=null;
+  if(first)reviewPage(first,true);
+ };
  async function saveCameraPage(uri:string){
   const doc=cameraDoc.current;
   if(!doc)throw Error('Phiên chụp đã kết thúc.');
-  const page=await store.addPage(doc,uri);
-  const next={...doc,pages:[...doc.pages,page]};
-  commit(next);cameraDoc.current=next;setCurrent(next.id);setPageId(page.id);
+  const created=await store.addPage(doc,uri);
+  const old=cameraReplace.current;
+  const page=old?{...created,previous:old}:created;
+  const next={...doc,pages:old?doc.pages.map(x=>x.id===old.id?page:x):[...doc.pages,page]};
+  commit(next);cameraDoc.current=next;cameraReplace.current=null;
+  if(!cameraFirst.current)cameraFirst.current=page;
+  setCurrent(next.id);setPageId(page.id);
   await FS.deleteAsync(uri,{idempotent:true}).catch(()=>{});
   return store.resolve(page.preview);
  }
@@ -85,13 +102,13 @@ function AppContent(){
   }catch(e){setUpdateStatus(err(e))}
   finally{updating.current=false;setUpdateBusy(false)}
  }
- async function capture(mode:'scan'|'import'|'camera',replace?:Page){
+ async function capture(mode:'scan'|'import'|'camera',replace?:Page,scanMode:CaptureMode='batch'){
   await run('',async()=>{
    let uris:string[]=[];
    if(mode==='scan'){
      if(Platform.OS==='android'){const permission=await Picker.requestCameraPermissionsAsync();if(!permission.granted)throw Error('Hãy cấp quyền camera trong cài đặt điện thoại.')}
-     try{const result=await DocumentScanner.scanDocument({responseType:ResponseType.ImageFilePath, croppedImageQuality:100,maxNumDocuments:replace?1:60});uris=result.scannedImages??[];}
-     catch(e){Alert.alert('Máy scan native chưa sẵn sàng','Hãy kết nối mạng một lần để tải tài nguyên Google Play Services (Android) hoặc dùng camera thường. '+err(e),[{text:'Đóng'},{text:'Camera thường',onPress:()=>void capture('camera',replace)}]);return;}
+     try{const result=await DocumentScanner.scanDocument({responseType:ResponseType.ImageFilePath, croppedImageQuality:100,maxNumDocuments:scanPageLimit(scanMode,!!replace)});uris=result.scannedImages??[];}
+     catch(e){Alert.alert('Máy scan native chưa sẵn sàng','Hãy kết nối mạng một lần để tải tài nguyên Google Play Services (Android) hoặc dùng camera thường. '+err(e),[{text:'Đóng'},{text:'Camera thường',onPress:()=>openCamera(scanMode,replace)}]);return;}
    }else if(mode==='import'){
      const res=await Picker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:!replace,selectionLimit:replace?1:0,quality:1});
      if(!res.canceled)uris=res.assets.map(x=>x.uri);
@@ -102,6 +119,7 @@ function AppContent(){
    }
    if(!uris.length)return;
    let doc=d??store.newDoc(folder??'');
+   let first:Page|null=null;
    for(const [i,uri] of uris.entries()){
      setBusy('Đang lưu trang '+(i+1)+'/'+uris.length);
      const created=await store.addPage(doc,uri);
@@ -109,9 +127,11 @@ function AppContent(){
      const page=old?{...created,previous:old}:created;
      doc={...doc,pages:old?doc.pages.map(x=>x.id===old.id?page:x):[...doc.pages,page]};
      commit(doc);setCurrent(doc.id);setPageId(page.id);
+     if(!first)first=page;
      if(mode==='scan'&&Platform.OS==='ios'&&uri.startsWith(FS.documentDirectory??'INVALID')&&/DOCUMENT_SCAN_.*\.jpg$/.test(uri)) await FS.deleteAsync(uri,{idempotent:true}).catch(()=>{});
      // Retakes replace the active page but retain the prior source on disk for recovery.
    }
+   if(first)reviewPage(first,mode!=='scan');
   });
  }
  const open=(doc:Doc)=>{setCurrent(doc.id);setPageId(doc.pages[0]?.id??null);setEditing(null);setCrop(false)};
@@ -138,7 +158,7 @@ function AppContent(){
  const adjust=(label:string,key:'brightness'|'contrast'|'sharpness',min:number,max:number)=>editing&&<View style={{...row,justifyContent:'space-between'}}><Text style={{color:c.ink,flex:1}}>{label}</Text>{btn('−',()=>setEditing({...editing,[key]:Math.max(min,Math.round((editing[key]-.1)*10)/10)}),false,true)}<Text style={{color:c.ink,minWidth:44,textAlign:'center'}}>{Math.round(editing[key]*100)}%</Text>{btn('+',()=>setEditing({...editing,[key]:Math.min(max,Math.round((editing[key]+.1)*10)/10)}),false,true)}</View>;
  useEffect(()=>{if(settings)store.storageInfo().then(setSpace).catch(e=>Alert.alert('Dung lượng',err(e)))},[settings]);
  const photoRatio=p?(crop?p.sourceWidth/p.sourceHeight:p.width/p.height):1;
- const fitW=Math.min(panel.w,panel.h*photoRatio),fitH=fitW/photoRatio;
+ const fitW=Math.max(1,Math.min(panel.w-40,(panel.h-40)*photoRatio)),fitH=fitW/photoRatio;
  const selectPage=(id:string)=>{setPageId(id);setEditing(null);setCrop(false)};
  return <PaperProvider theme={paperTheme}><SafeAreaView style={{flex:1,backgroundColor:c.bg}}>
   <View style={{paddingHorizontal:20,paddingTop:8,paddingBottom:12,...row,justifyContent:'space-between'}}>
@@ -150,10 +170,10 @@ function AppContent(){
    <View style={{backgroundColor:dark?'#183744':'#133a52',borderRadius:22,padding:20,gap:16}}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View style={{flex:1}}><Text style={{color:'#9ae5d6',fontSize:12,fontWeight:'700'}}>QUÉT TÀI LIỆU</Text><Text style={{color:'#fff',fontSize:24,fontWeight:'800',marginTop:4}}>Tạo bản scan</Text></View><IconButton icon="scanner" iconColor="#9ae5d6" size={36}/></View>
     <View style={{flexDirection:'row',gap:10}}>
-      <Pressable onPress={()=>openCamera('single')} style={{flex:1,backgroundColor:'#f2fcfa',padding:13,borderRadius:14,gap:5}} accessibilityRole="button"><Text style={{color:'#076e66',fontWeight:'800',fontSize:17}}>Một trang</Text><Text style={{color:'#345769',fontSize:12}}>Chụp 1 ảnh</Text></Pressable>
-      <Pressable onPress={()=>openCamera('batch')} style={{flex:1,backgroundColor:'#73dec8',padding:13,borderRadius:14,gap:5}} accessibilityRole="button"><Text style={{color:'#0b3943',fontWeight:'800',fontSize:17}}>Nhiều trang</Text><Text style={{color:'#155458',fontSize:12}}>Chụp liên tiếp → PDF</Text></Pressable>
+      <Pressable onPress={()=>void capture('scan',undefined,'single')} style={{flex:1,backgroundColor:'#f2fcfa',padding:13,borderRadius:14,gap:5}} accessibilityRole="button"><Text style={{color:'#076e66',fontWeight:'800',fontSize:17}}>Một trang</Text><Text style={{color:'#345769',fontSize:12}}>Tự căn mép · 1 trang</Text></Pressable>
+      <Pressable onPress={()=>void capture('scan',undefined,'batch')} style={{flex:1,backgroundColor:'#73dec8',padding:13,borderRadius:14,gap:5}} accessibilityRole="button"><Text style={{color:'#0b3943',fontWeight:'800',fontSize:17}}>Nhiều trang</Text><Text style={{color:'#155458',fontSize:12}}>Tự căn mép · nhiều trang</Text></Pressable>
     </View>
-    <Button mode="outlined" textColor="#edf9f8" icon="auto-fix" style={{borderColor:'#648899',borderRadius:12}} onPress={()=>void capture('scan')}>Quét tự động (căn mép)</Button>
+    <Button mode="outlined" textColor="#edf9f8" icon="camera-outline" style={{borderColor:'#648899',borderRadius:12}} onPress={()=>openCamera('batch')}>Camera thủ công (giữ ảnh gốc)</Button>
    </View>
    <View style={{flexDirection:'row',gap:10}}>
     <Button style={{flex:1}} mode="contained-tonal" icon="image-multiple-outline" onPress={()=>void capture('import')}>Nhập ảnh</Button>
@@ -169,16 +189,19 @@ function AppContent(){
     {doc.pages[0]?<Image source={store.resolve(doc.pages[0].preview)} style={{width:66,height:88,backgroundColor:'#dce5e2',borderRadius:7}} contentFit="contain"/>:<View style={{width:66,height:88,backgroundColor:c.soft,borderRadius:7}}/>}
     <View style={{flex:1,gap:6}}><Text style={{fontSize:17,color:c.ink,fontWeight:'700'}} numberOfLines={2}>{doc.name}</Text>{muted(doc.pages.length+' trang · '+(doc.folder||'Chưa phân loại'))}{muted(new Date(doc.updated).toLocaleDateString('vi-VN'))}</View><Text style={{color:c.primary,fontSize:24}}>›</Text>
    </Pressable>)}
-  </ScrollView>:<ScrollView contentContainerStyle={{padding:16,gap:12}}>
+  </ScrollView>:<ScrollView ref={editorScroll} scrollEnabled={!cornerDragging} contentContainerStyle={{padding:12,gap:10}}>
    <TextInput style={input} value={d.name} onChangeText={name=>commit({...d,name})} placeholder="Tên tài liệu" placeholderTextColor={c.muted}/>
    <ScrollView horizontal contentContainerStyle={{gap:7}}>{btn('Chưa phân loại',()=>commit({...d,folder:''}),d.folder==='',true)}{folders.map(f=><React.Fragment key={f}>{btn(f,()=>commit({...d,folder:f}),d.folder===f,true)}</React.Fragment>)}</ScrollView>
-   {p?<><View style={{height:380,borderRadius:14,overflow:'hidden',backgroundColor:dark?'#0a1013':'#e0e9e6',alignItems:'center',justifyContent:'center'}} onLayout={e=>setPanel({w:e.nativeEvent.layout.width,h:e.nativeEvent.layout.height})}>
+   {p?<>
+    <View style={{...card,padding:10,gap:8}}>{!editing?<><View style={row}><Button mode="contained" compact icon="crop" onPress={()=>{setEditing({...p.edit,corners:[...p.edit.corners]});setCrop(true)}}>Chỉnh khung</Button><Button mode="contained-tonal" compact icon="tune" onPress={()=>{setEditing({...p.edit});setCrop(false)}}>Làm nét / Bộ lọc</Button><Button mode="text" compact icon="rotate-right" onPress={()=>void apply({...p.edit,rotation:(p.edit.rotation+90)%360})}>Xoay</Button></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6}}>{(Object.keys(labels) as Filter[]).map(f=><React.Fragment key={f}>{btn(labels[f],()=>void apply({...p.edit,filter:f}),p.edit.filter===f,true)}</React.Fragment>)}</ScrollView></>:<><View style={row}>{btn('Hủy',()=>{setEditing(null);setCrop(false);setCornerDragging(false)},false,true)}{crop&&btn('Đặt lại góc',()=>setEditing({...editing,corners:defaultEdit().corners}),false,true)}{btn('Áp dụng',()=>void apply(editing),true,true,!validCorners(editing.corners))}</View>{crop&&muted('Kéo 4 góc xanh sát mép giấy rồi bấm Áp dụng.')}</>}</View>
+    <View style={{height:Math.max(235,Math.min(440,screenHeight*.42)),borderRadius:14,backgroundColor:dark?'#0a1013':'#e0e9e6',alignItems:'center',justifyContent:'center'}} onLayout={e=>setPanel({w:e.nativeEvent.layout.width,h:e.nativeEvent.layout.height})}>
     <View style={{width:fitW,height:fitH}}><Image source={store.resolve(crop?p.sourcePreview:p.preview)} style={StyleSheet.absoluteFill} contentFit="contain"/>
-     {crop&&editing&&editing.corners.map((_,k)=>k%2===0?<Corner key={k} index={k} q={editing.corners} w={fitW} h={fitH} onMove={q=>setEditing(old=>old?{...old,corners:q}:null)}/>:null)}
+     {crop&&editing&&<CropOutline q={editing.corners} w={fitW} h={fitH}/>}
+      {crop&&editing&&editing.corners.map((_,k)=>k%2===0?<Corner key={k} index={k} q={editing.corners} w={fitW} h={fitH} onDrag={setCornerDragging} onMove={q=>setEditing(old=>old?{...old,corners:q}:null)}/>:null)}
     </View>
    </View>
    <View style={{...row,justifyContent:'space-between'}}>{muted('Trang '+(d.pages.findIndex(x=>x.id===p.id)+1)+' / '+d.pages.length+' · 1 tài liệu PDF')}{btn('‹',()=>move(d.pages.indexOf(p),d.pages.indexOf(p)-1),false,true,d.pages.indexOf(p)===0)}{btn('›',()=>move(d.pages.indexOf(p),d.pages.indexOf(p)+1),false,true,d.pages.indexOf(p)===d.pages.length-1)}</View>
-   {!editing?<View style={row}>{btn('Chỉnh góc',()=>{setEditing({...p.edit,corners:[...p.edit.corners]});setCrop(true)},true,true)}{btn('Xoay 90°',()=>void apply({...p.edit,rotation:(p.edit.rotation+90)%360}),false,true)}{btn('Bộ lọc',()=>{setEditing({...p.edit});setCrop(false)},false,true)}{btn('Khôi phục',()=>void apply(defaultEdit()),false,true)}{btn('Chụp lại',()=>void capture('scan',p),false,true)}{p.previous&&btn('Lần chụp trước',()=>void run('Đang khôi phục…',async()=>{const previous=p.previous!;commit({...d,pages:d.pages.map(x=>x.id===p.id?previous:x)});setPageId(previous.id);await store.erasePage({...p,previous:undefined})}),false,true)}{btn('Xóa trang',removePage,false,true)}</View>:<View style={{...card,gap:12}}>
+   {!editing?<View style={row}>{btn('Khôi phục ảnh gốc',()=>void apply(defaultEdit()),false,true)}{btn('Chụp lại',()=>void capture('scan',p,'single'),false,true)}{btn('Chụp lại thủ công',()=>openCamera('single',p),false,true)}{p.previous&&btn('Lần chụp trước',()=>void run('Đang khôi phục…',async()=>{const previous=p.previous!;commit({...d,pages:d.pages.map(x=>x.id===p.id?previous:x)});setPageId(previous.id);await store.erasePage({...p,previous:undefined})}),false,true)}{btn('Xóa trang',removePage,false,true)}</View>:<View style={{...card,gap:12}}>
     {crop?muted('Kéo 4 điểm xanh đến đúng góc giấy. Thứ tự: trên trái, trên phải, dưới phải, dưới trái.'): <>
      {choice(Object.keys(labels) as Filter[],editing.filter,filter=>setEditing({...editing,filter}),f=>labels[f])}
      {adjust('Độ sáng','brightness',-.4,.4)}{adjust('Tương phản','contrast',-.5,.7)}{adjust('Độ nét','sharpness',0,.6)}
@@ -190,7 +213,7 @@ function AppContent(){
    <ScrollView horizontal scrollEnabled={dragIndex===null} contentContainerStyle={{gap:8}}>{d.pages.map((page,i)=><View key={page.id}><Pressable key={page.id} onPress={()=>selectPage(page.id)}  style={{borderWidth:2,borderColor:page.id===p.id?c.primary:dragIndex===i?'#e29c35':c.line,padding:3,borderRadius:9,backgroundColor:c.panel,alignItems:'center'}}><Image source={store.resolve(page.preview)} style={{width:64,height:80}} contentFit="contain"/><Text style={{color:c.ink,fontSize:12}}>{i+1}</Text></Pressable><DragHandle index={i} onStart={()=>setDragIndex(i)} onEnd={delta=>{setDragIndex(null);move(i,Math.max(0,Math.min(d.pages.length-1,i+Math.round(delta/82))))}} color={c.muted}/></View>)}</ScrollView>
    {dragIndex!==null&&muted('Kéo ngang để đổi thứ tự trang.')}
    </>:muted('Tài liệu trống. Hãy thêm trang.')}
-   <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Button mode="contained" icon="camera-plus-outline" onPress={()=>openCamera('batch')}>Chụp thêm trang</Button><Button mode="contained-tonal" icon="auto-fix" onPress={()=>void capture('scan')}>Quét tự động</Button><Button mode="contained-tonal" icon="image-plus" onPress={()=>void capture('import')}>Nhập ảnh</Button></View>
+   <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Button mode="contained" icon="camera-plus-outline" onPress={()=>void capture('scan',undefined,'batch')}>Quét thêm trang</Button><Button mode="contained-tonal" icon="camera-outline" onPress={()=>openCamera('batch')}>Camera thủ công</Button><Button mode="contained-tonal" icon="image-plus" onPress={()=>void capture('import')}>Nhập ảnh</Button></View>
    {btn('Xóa tài liệu',remove,false,true)}
   </ScrollView>}
   <Modal visible={folderDialog} transparent animationType="fade" onRequestClose={()=>setFolderDialog(false)}><View style={styles.overlay}><View style={{...card,gap:14,width:'90%',maxWidth:480}}>{heading('Thư mục mới')}<TextInput style={input} value={newFolder} onChangeText={setNewFolder} placeholder="Tên thư mục" placeholderTextColor={c.muted}/><View style={row}>{btn('Hủy',()=>setFolderDialog(false))}{btn('Tạo',()=>{store.addFolder(newFolder);setFolders(store.folders());setFolder(newFolder.trim());setNewFolder('');setFolderDialog(false)},true,false,!newFolder.trim())}</View></View></View></Modal>
@@ -201,7 +224,7 @@ function AppContent(){
    <View style={{...card,gap:12}}>{heading('Định dạng')}{choice(['pdf','jpg','png'] as Format[],format,v=>{setFormat(v);setExports([])},v=>v.toUpperCase())}{format==='pdf'&&<>{heading('Khổ giấy')}{choice(['A4','A5','original'] as Paper[],paper,v=>{setPaper(v);setExports([])},v=>v==='original'?'Tỉ lệ gốc':v)}</>}{heading('Chất lượng')}{choice(['high','standard','small'] as Quality[],quality,v=>{setQuality(v);setExports([])},v=>({high:'Cao',standard:'Tiêu chuẩn',small:'Dung lượng nhỏ'}[v]))}{btn('Tạo tệp',()=>{if(d)void run('Đang xuất…',async()=>setExports(await store.exportDoc(d,format,paper,quality,i=>setBusy('Đang xuất '+i+'/'+d.pages.length))))},true)}</View>
    {exports.length>0&&<View style={{...card,gap:10}}>{heading('Đã tạo '+exports.length+' tệp')}{Platform.OS==='android'&&btn('Lưu tất cả vào thư mục',()=>void saveFiles(),true)}{exports.map(uri=><React.Fragment key={uri}>{btn('Chia sẻ '+decodeURIComponent(uri.split('/').pop()??''),()=>void share(uri))}</React.Fragment>)}</View>}
   </ScrollView></SafeAreaView></Modal>
-  {cameraOpen&&<BatchCamera mode={cameraMode} onMode={setCameraMode} onSave={saveCameraPage} onClose={finishCamera} onDone={finishCamera}/>}
+  {cameraOpen&&<BatchCamera mode={cameraMode} onMode={m=>{if(!cameraReplace.current)setCameraMode(m)}} onSave={saveCameraPage} onClose={finishCamera} onDone={finishCamera}/>}
   <Modal visible={!!busy} transparent animationType="fade" onRequestClose={()=>{}}><View style={styles.overlay}><View style={{...card,alignItems:'center',gap:12}}><ActivityIndicator size="large" color={c.primary}/><Text style={{color:c.ink,fontWeight:'600'}}>{busy}</Text></View></View></Modal>
  </SafeAreaView></PaperProvider>;
 }
@@ -210,9 +233,12 @@ function DragHandle({index,onStart,onEnd,color}:{index:number;onStart:()=>void;o
  const pan=useRef(PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:()=>ref.current.onStart(),onPanResponderMove:(_,g)=>setDx(g.dx),onPanResponderRelease:(_,g)=>{setDx(0);ref.current.onEnd(g.dx)},onPanResponderTerminate:()=>{setDx(0);ref.current.onEnd(0)}})).current;
  return <View {...pan.panHandlers} accessibilityLabel={'Kéo trang '+(index+1)} style={{padding:6,alignItems:'center',transform:[{translateX:dx}]}}><Text style={{color,fontSize:12}}>≡ Kéo</Text></View>
 }
-function Corner({index,q,w,h,onMove}:{index:number;q:number[];w:number;h:number;onMove:(q:number[])=>void}){
- const ref=useRef({q,w,h,onMove});ref.current={q,w,h,onMove};const initial=useRef(q);
- const responder=useRef(PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:()=>{initial.current=[...ref.current.q]},onPanResponderMove:(_,g)=>{const a=[...initial.current];a[index]=Math.max(0,Math.min(1,a[index]+g.dx/ref.current.w));a[index+1]=Math.max(0,Math.min(1,a[index+1]+g.dy/ref.current.h));if(validCorners(a))ref.current.onMove(a)}})).current;
+function CropOutline({q,w,h}:{q:number[];w:number;h:number}){
+ return <View pointerEvents="none" style={StyleSheet.absoluteFill}>{[0,2,4,6].map(i=>{const j=(i+2)%8;const x1=q[i]*w,y1=q[i+1]*h,x2=q[j]*w,y2=q[j+1]*h;const len=Math.hypot(x2-x1,y2-y1);return <View key={i} style={{position:'absolute',height:2,width:len,left:(x1+x2-len)/2,top:(y1+y2)/2-1,backgroundColor:'#008d78',transform:[{rotate:Math.atan2(y2-y1,x2-x1)+'rad'}]}}/>})}</View>
+}
+function Corner({index,q,w,h,onMove,onDrag}:{index:number;q:number[];w:number;h:number;onMove:(q:number[])=>void;onDrag:(dragging:boolean)=>void}){
+ const ref=useRef({q,w,h,onMove,onDrag});ref.current={q,w,h,onMove,onDrag};const initial=useRef(q);
+ const responder=useRef(PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:()=>{initial.current=[...ref.current.q];ref.current.onDrag(true)},onPanResponderTerminationRequest:()=>false,onPanResponderRelease:()=>ref.current.onDrag(false),onPanResponderTerminate:()=>ref.current.onDrag(false),onPanResponderMove:(_,g)=>{const a=[...initial.current];a[index]=Math.max(0,Math.min(1,a[index]+g.dx/ref.current.w));a[index+1]=Math.max(0,Math.min(1,a[index+1]+g.dy/ref.current.h));if(validCorners(a))ref.current.onMove(a)}})).current;
  return <View {...responder.panHandlers} style={{position:'absolute',left:q[index]*w-17,top:q[index+1]*h-17,width:34,height:34,borderRadius:17,backgroundColor:'#008d78',borderWidth:3,borderColor:'#fff',zIndex:10,alignItems:'center',justifyContent:'center'}}><Text style={{color:'#fff',fontWeight:'800'}}>{index/2+1}</Text></View>
 }
 export default function App(){return <SafeAreaProvider><AppContent/></SafeAreaProvider>}
