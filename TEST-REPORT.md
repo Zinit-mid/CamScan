@@ -8,8 +8,10 @@
 - Node unit test: 6/6 pass: bản chỉnh sửa mặc định độc lập, tứ giác hợp lệ, từ chối tứ giác giao nhau/ngược/quá nhỏ, đổi thứ tự 20 phần tử không mất trang ở mức dữ liệu, tìm kiếm tiếng Việt không dấu + lọc thư mục, preset chất lượng.
 - Expo prebuild Android: thành công, sinh cấu hình native. Autolinking Android tìm được ScanImageModule.
 - Metro Android production export: thành công, 619 modules, Hermes bundle 1.91 MB. Đây không phải APK và chưa xác nhận native runtime.
-- APK: đã thử ./gradlew :app:assembleRelease --no-daemon nhưng Gradle 8.14.3 download báo Network is unreachable. ANDROID_HOME không được thiết lập, không tìm thấy SDK/adb. Chưa có APK. Chưa thể xác nhận biên dịch Kotlin/Swift hoặc chạy native.
-- Không tạo hoặc push GitHub repo; chưa có repo đích do chủ dự án cung cấp.
+- Repository: https://github.com/Zinit-mid/CamScan — mã nguồn trên main.
+- Lần CI #1 thất bại tại android-actions/setup-android@v3: sdkmanager không tìm thấy gói cũ `tools`. Đã sửa workflow để sử dụng SDK có sẵn và cài thành phần cần thiết.
+- **CI #2 thành công**: https://github.com/Zinit-mid/CamScan/actions/runs/51473552083. npm ci, typecheck, 6/6 tests, Expo prebuild, Gradle assembleRelease và kiểm tra APK đều thành công. Build commit `13809051ad346002ad4a02d524cf3b534ea8cfc2`.
+- APK arm64 nội bộ (39.839.174 byte), chữ ký APK v2 xác minh thành công; SHA-256 `cdc36fde1c2b939e4e3f0f3f087f89ce198e337c24877080bdb0e15ac33baefe`. Artifact: https://github.com/Zinit-mid/CamScan/actions/runs/51473552083/artifacts/17721274357. Đã tải, giải nén, đối chiếu SHA-256 và kiểm tra cấu trúc APK. Đây chưa phải bản phát hành chính thức; thiết bị thật và iOS chưa kiểm chứng.
 
 ## Kiểm thử thiết bị còn bắt buộc (chưa xác minh)
 | ID | Hạng mục | Cách nghiệm thu |
@@ -27,7 +29,7 @@
 | D11 | Cài đặt | APK release nội bộ tự chạy không Metro; iOS ký và chạy trên thiết bị; kiểm tra cập nhật không mất dữ liệu |
 
 ## Việc tiếp theo
-1. Build Android CI; sửa lỗi compile/autolinking native nếu có.
+1. Android CI build — hoàn thành; giữ bản APK nội bộ để thử nghiệm.
 2. Thực hiện D01–D11 trên ít nhất một Android có GMS; kiểm thử một máy cấu hình yếu.
 3. Tối ưu chất lượng native: cân bằng chiếu sáng cục bộ, xử lý nét mảnh, đo RAM và PDF 20+ trang. Thêm recovery cho ảnh mồ côi nếu app bị kill giữa lúc ghi.
 4. Thực hiện fallback CameraX/OpenCV tự phát hiện mép nếu cần các máy không GMS. Hiện có camera thường + chỉnh thủ công.
