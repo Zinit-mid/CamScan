@@ -46,3 +46,6 @@
 ## 0.2.1 — sửa luồng scan
 - Nguyên nhân 0.2.0: hai nút chính mở Expo Camera thường thay vì native scanner; các công cụ chỉnh ảnh nằm dưới ảnh lớn. Khôi phục native scanner làm luồng mặc định cho 1/nhiều trang; camera thủ công chuyển thành phương án riêng, mở chỉnh góc sau khi chụp. Thêm đường viền nối 4 góc, chừa khoảng đệm và tránh cuộn khi kéo góc; bộ lọc nhanh ở phía trên ảnh.
 - Kiểm thử bổ sung: giới hạn native scanner một/nhiều trang và chụp lại; quy trình thật cần kiểm thử camera trên Android, chỉnh 4 góc, Rõ chữ/Trắng đen, 20 trang, cập nhật giữ dữ liệu và offline. Không tuyên bố đã kiểm thử trên điện thoại.
+
+## 0.2.2 — CAMSCAN
+- Đổi nhãn ứng dụng, tiêu đề giao diện, thông báo quyền/cập nhật và tiêu đề prerelease. Giữ nguyên package, thư mục dữ liệu, chứng chỉ ký thử nghiệm và quy ước tên APK tương thích updater cũ. CI build và cài đè thực tế cần xác minh.

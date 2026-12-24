@@ -1,16 +1,16 @@
-# Scan Việt Connect — kế hoạch tích hợp PC Tool Rust
+# CAMSCAN Connect — kế hoạch tích hợp PC Tool Rust
 
 Ngày: 24/12/2026. Trạng thái: thiết kế, chưa triển khai hoặc kiểm thử truyền tệp. Không sửa PC Tool Rust cho đến giai đoạn tích hợp được duyệt.
 
 ## Mục tiêu
-- Trao đổi tài liệu trực tiếp giữa Scan Việt (Android, iOS/iPadOS) và PC Tool Rust (Windows).
+- Trao đổi tài liệu trực tiếp giữa CAMSCAN (Android, iOS/iPadOS) và PC Tool Rust (Windows).
 - Cả hai chạy trong cùng mạng Wi-Fi/LAN hoặc hotspot; không tài khoản, không Internet, không máy chủ trung gian, không upload cloud.
 - Truyền PDF, JPG, PNG, DOCX; tệp không hỗ trợ xem/chỉnh sửa được lưu nguyên dạng, không giả vờ chuyển thành ảnh. Phase 1 tập trung PDF/JPG/PNG.
 - Giữ nguyên byte, tên tệp an toàn, tiến độ, hủy, báo lỗi, thử lại. Không xóa ảnh gốc.
 
 ## Luồng dùng
 - PC Tool: mục **Kết nối điện thoại**, bật nhận tệp, sinh QR ghép nối, danh sách máy tin cậy, thư mục nhận, lịch sử, gửi tệp.
-- Scan Việt: mục **Kết nối máy tính**, chọn thiết bị hoặc quét QR, gửi tài liệu đang mở hoặc tài liệu được chọn, nhận tệp vào hộp thư tài liệu.
+- CAMSCAN: mục **Kết nối máy tính**, chọn thiết bị hoặc quét QR, gửi tài liệu đang mở hoặc tài liệu được chọn, nhận tệp vào hộp thư tài liệu.
 - PC có thể gọi công cụ PDF/ảnh đã có sau khi người dùng chọn; không tự chạy tệp hoặc xử lý phá hủy.
 - Hai app phải chạy; iOS nhận và gửi ở foreground trong phiên đầu, không hứa nhận ngầm khi app bị đóng.
 - Nếu discovery bị chặn, nhập IP/cổng hoặc QR trực tiếp. Nếu mạng guest cấm giao tiếp nội bộ, hướng dẫn dùng cùng mạng riêng/hotspot; không tự mở router hay tắt firewall.

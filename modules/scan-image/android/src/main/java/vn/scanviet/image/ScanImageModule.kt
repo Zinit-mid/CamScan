@@ -135,7 +135,7 @@ class ScanImageModule : Module() {
     val flags=if(Build.VERSION.SDK_INT>=28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
     val installed=pm.getPackageInfo(context.packageName,flags)
     val incoming=pm.getPackageArchiveInfo(apk.absolutePath,flags) ?: error("Không đọc được gói APK.")
-    require(incoming.packageName==context.packageName) { "APK không thuộc Scan Việt." }
+    require(incoming.packageName==context.packageName) { "APK không thuộc CAMSCAN." }
     require(versionCode(incoming)>versionCode(installed)) { "Phiên bản APK không mới hơn phiên bản đang cài." }
     val sig=certificates(installed)
     require(sig.isNotEmpty() && sig==certificates(incoming)) { "Chữ ký APK khác với bản đang cài; không thể cập nhật an toàn." }

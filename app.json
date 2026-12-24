@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Scan Việt",
+    "name": "CAMSCAN",
     "slug": "scan-viet",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -19,7 +19,7 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0D2439"
@@ -34,13 +34,13 @@
           "vi"
         ]
       },
-      "buildNumber": "3"
+      "buildNumber": "4"
     },
     "plugins": [
       [
         "react-native-document-scanner-plugin",
         {
-          "cameraPermission": "Cho phép Scan Việt chụp tài liệu."
+          "cameraPermission": "Cho phép CAMSCAN chụp tài liệu."
         }
       ],
       [
@@ -54,7 +54,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Cho phép Scan Việt chụp tài liệu.",
+          "cameraPermission": "Cho phép CAMSCAN chụp tài liệu.",
           "recordAudioAndroid": false,
           "microphonePermission": false
         }

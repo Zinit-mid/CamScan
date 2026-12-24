@@ -1,4 +1,4 @@
-# Scan Việt 0.2.1 — mã nguồn thử nghiệm
+# CAMSCAN 0.2.2 — mã nguồn thử nghiệm
 
 Ứng dụng scan ảnh tài liệu offline, tiếng Việt, React Native/Expo SDK 54.
 Đây là bản phát triển; Android có CI build, chưa nghiệm thu đầy đủ trên điện thoại. Không phải bản phát hành chính thức.
@@ -65,13 +65,13 @@ Xem TEST-REPORT.md và DEPENDENCIES.md. Chỉ sau khi build native thành công 
 ## Kết nối với PC Tool Rust (kế hoạch)
 Chi tiết kiến trúc, lộ trình và tiêu chí nghiệm thu tại [docs/SCANVIET-CONNECT.md](docs/SCANVIET-CONNECT.md). Chưa triển khai truyền tệp. CI Android thực hiện khi push main hoặc chạy thủ công. APK kiểm thử chưa phải release chính thức.
 
-Repository chính thức: https://github.com/Zinit-mid/CamScan (tên repo CamScan; tên ứng dụng Scan Việt).
+Repository chính thức: https://github.com/Zinit-mid/CamScan (tên repo CamScan; tên ứng dụng CAMSCAN).
 
 
 ## Bản 0.2.0 — chụp liên tiếp và cập nhật trong ứng dụng
 - Trang chủ: Một trang (lưu rồi mở tài liệu), Nhiều trang (camera giữ mở, mỗi lần chụp lưu ngay vào cùng tài liệu; Hoàn tất rồi Xuất tệp → PDF), Quét tự động (máy scan native). Camera chụp liên tiếp có khung hướng dẫn, không tự phát hiện giấy; dùng Quét tự động nếu cần căn mép tự động.
 - React Native Paper 5.15.5, thiết kế màu navy/mint và icon tài liệu quét riêng; giữ thư viện, chỉnh sửa, xuất file.
-- Cài đặt → Phiên bản ứng dụng → Kiểm tra cập nhật. Đọc bản thử nghiệm từ GitHub Releases của CamScan, tải APK với tiến độ. Kiểm tra SHA-256, package ID, versionCode mới hơn và chữ ký trùng bản đang cài trước khi mở trình cài đặt hệ thống. Android có thể yêu cầu cấp quyền cho Scan Việt cài ứng dụng; quay lại và bấm Cài đặt cập nhật một lần nữa. Không gỡ app để cập nhật.
+- Cài đặt → Phiên bản ứng dụng → Kiểm tra cập nhật. Đọc bản thử nghiệm từ GitHub Releases của CamScan, tải APK với tiến độ. Kiểm tra SHA-256, package ID, versionCode mới hơn và chữ ký trùng bản đang cài trước khi mở trình cài đặt hệ thống. Android có thể yêu cầu cấp quyền cho CAMSCAN cài ứng dụng; quay lại và bấm Cài đặt cập nhật một lần nữa. Không gỡ app để cập nhật.
 - Từ 0.1.0 lên 0.2.0 cần cài APK một lần do 0.1.0 chưa có trình cập nhật. Bản thử nghiệm vẫn dùng khóa debug của bản 0.1.0 để cài đè (khóa debug không thích hợp cho phát hành chính thức); trước production cần khóa riêng bền vững, quy trình chuyển đổi/sao lưu dữ liệu và xác minh chữ ký.
 - Bản cập nhật chỉ tải từ URL GitHub CamScan chính xác và yêu cầu digest do GitHub cung cấp; không tự cài ngầm. Không yêu cầu kết nối mạng cho camera thường.
 - Chưa kiểm thử camera và trình cài đặt trên thiết bị thật. Chưa mở rộng kết nối PC Tool.
@@ -82,3 +82,6 @@ Repository chính thức: https://github.com/Zinit-mid/CamScan (tên repo CamSca
 - Chỉnh khung và làm nét/bộ lọc ở ngay phía trên ảnh; bộ lọc nhanh áp dụng từng trang, ảnh gốc không bị ghi đè. Vẫn giữ xoay, khôi phục, chụp lại, chỉnh độ sáng/tương phản/độ nét, giảm tối và quản lý nhiều trang.
 - Native scanner chỉ cung cấp ảnh đã cắt; không có nhận diện mép tự động trong camera thủ công. Không thay đổi dữ liệu SQLite hoặc định dạng tài liệu.
 - Cập nhật qua Cài đặt → Kiểm tra cập nhật, internet chỉ cho thao tác cập nhật và tài nguyên native scanner lần đầu.
+
+## 0.2.2 — Đổi tên ứng dụng
+Tên hiển thị CAMSCAN. Giữ nguyên package `vn.scanviet.app`, icon, dữ liệu nội bộ và tên APK `ScanViet-<version>-arm64.apk` để trình cập nhật các phiên bản cũ nhận được bản mới. Không thay đổi chức năng scan hoặc chỉnh ảnh từ 0.2.1.
