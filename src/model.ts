@@ -35,7 +35,7 @@ export type Look=Filter|'auto'|'writing';
 export const looks:Record<Look,string>={auto:'Tự động',clear:'Rõ chữ',writing:'Viết tay',color:'Màu',gray:'Xám',bw:'Trắng đen',original:'Ảnh gốc'};
 export function scanLook(edit:Edit,look:Look,mean=180):Edit{
  const base={...defaultEdit(),rotation:edit.rotation,corners:[...edit.corners]};
- if(look==='auto')return {...base,filter:'color',brightness:mean<140?.06:0,sharpness:.46,shadow:true};
+ if(look==='auto')return {...base,filter:'color',brightness:mean<140?.06:0,sharpness:.46,shadow:mean<195};
  if(look==='writing')return {...base,contrast:.04,sharpness:.26};
  return {...base,filter:look,shadow:look==='clear',sharpness:look==='clear'?.55:look==='color'?.35:0};
 }

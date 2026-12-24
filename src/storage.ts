@@ -80,5 +80,7 @@ export async function finishScan(page:Page,look:Look){
  const height=img.height*(corners[5]-corners[3]+corners[7]-corners[1]);
  const rotation=validCorners(edges)&&width>height*1.18&&getSetting('portraitBatch','off')==='on'?270:page.edit.rotation;
  const mean=img.gray.reduce((a,b)=>a+b,0)/img.gray.length;
- return changePage(page,scanLook({...page.edit,corners,rotation},look,mean));
+ const tone=scanLook({...page.edit,corners,rotation},look,mean);
+ if(look==='auto'&&validCorners(edges)&&Platform.OS==='android')tone.shadow=true;
+ return changePage(page,tone);
 }
