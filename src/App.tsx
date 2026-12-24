@@ -3,6 +3,7 @@ import {ActivityIndicator,Alert,Modal,PanResponder,Platform,Pressable,ScrollView
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
 import {PaperProvider,MD3LightTheme,MD3DarkTheme,Button,IconButton,Searchbar,ProgressBar} from 'react-native-paper';
+import {copyTone,type Look} from './model';
 import BatchCamera,{type CaptureMode} from './BatchCamera';
 import {APP_VERSION,checkUpdate,downloadAndInstall} from './updater';
 import type {UpdateAsset} from './updateModel';
@@ -50,6 +51,7 @@ function AppContent(){
  const [cameraMode,setCameraMode]=useState<CaptureMode>('batch');
  const [cameraAutoCrop,setCameraAutoCrop]=useState(false);
  const cameraDoc=useRef<Doc|null>(null);
+ const pending=useRef(new Map<string,Look>());
  const cameraFirst=useRef<Page|null>(null);
  const cameraReplace=useRef<Page|null>(null);
  const [cornerDragging,setCornerDragging]=useState(false);
@@ -69,20 +71,37 @@ function AppContent(){
  };
  const openCamera=(mode:CaptureMode,replace?:Page,autoCrop=false)=>{
   if(lock.current)return;
-  cameraDoc.current=d??store.newDoc(folder??'');cameraFirst.current=null;cameraReplace.current=replace??null;
+  pending.current.clear();cameraDoc.current=d??store.newDoc(folder??'');cameraFirst.current=null;cameraReplace.current=replace??null;
   setCameraMode(replace?'single':mode);setCameraAutoCrop(autoCrop);setCameraOpen(true);
  };
  const finishCamera=()=>{
-  const first=cameraFirst.current;
+  const first=cameraFirst.current,doc=cameraDoc.current,queue=new Map(pending.current);
   setCameraOpen(false);cameraDoc.current=null;cameraFirst.current=null;cameraReplace.current=null;
-  if(first)reviewPage(first,!cameraAutoCrop||first.edit.corners.every((v,i)=>v===defaultEdit().corners[i]));
+  if(!first||!doc)return;
+  if(!queue.size){reviewPage(first,true);return}
+  void run('Đang xử lý bản scan…',async()=>{
+   let currentDoc=doc,failed=0,i=0;
+   for(const page of doc.pages){
+    const look=queue.get(page.id);if(!look)continue;
+    setBusy('Đang lọc trang '+(++i)+' / '+queue.size);
+    try{
+     const next=await store.finishScan(page,look);
+     const updated={...currentDoc,pages:currentDoc.pages.map(x=>x.id===page.id?next:x)};
+     store.saveDoc({...updated,updated:Date.now()});currentDoc=updated;
+     await store.cleanupOldPreview(page).catch(()=>{});
+    }catch{failed++}
+   }
+   refresh();reviewPage(currentDoc.pages.find(x=>x.id===first.id)??first,false);
+   if(failed)Alert.alert('Đã giữ ảnh gốc',failed+' trang chưa xử lý được. Hãy kiểm tra dung lượng và chỉnh lại các trang này.');
+  });
  };
- async function saveCameraPage(uri:string){
+ async function saveCameraPage(uri:string,look:Look){
   const doc=cameraDoc.current;
   if(!doc)throw Error('Phiên chụp đã kết thúc.');
-  const created=await store.addPage(doc,uri,cameraAutoCrop);
+  const created=await store.addPage(doc,uri,false);
   const {page,doc:next}=appendCapturedPage(doc,created,cameraReplace.current??undefined);
   commit(next);cameraDoc.current=next;cameraReplace.current=null;
+  if(cameraAutoCrop)pending.current.set(page.id,look);
   if(!cameraFirst.current)cameraFirst.current=page;
   setCurrent(next.id);setPageId(page.id);
   await FS.deleteAsync(uri,{idempotent:true}).catch(()=>{});
@@ -136,6 +155,21 @@ function AppContent(){
  const open=(doc:Doc)=>{setCurrent(doc.id);setPageId(doc.pages[0]?.id??null);setEditing(null);setCrop(false)};
  const done=()=>{setCurrent(null);setEditing(null);setCrop(false);setExports([])};
  async function apply(edit:Edit){if(!p||!d)return;await run('Đang xử lý ảnh…',async()=>{const next=await store.changePage(p,edit);commit({...d,pages:d.pages.map(x=>x.id===p.id?next:x)});setEditing(null);setCrop(false);await store.cleanupOldPreview(p);});}
+ const applyAll=(tone:Edit)=>{
+  if(!d)return;
+  void run('Đang áp dụng bộ lọc…',async()=>{
+   const pages:Page[]=[];
+   try{
+    for(const page of d.pages){
+     setBusy('Đang lọc '+(pages.length+1)+' / '+d.pages.length);
+     pages.push(await store.changePage(page,copyTone(page.edit,tone)));
+    }
+    store.saveDoc({...d,pages,updated:Date.now()});
+   }catch(e){for(const page of pages)await store.cleanupOldPreview(page).catch(()=>{});throw e}
+   refresh();setEditing(null);setCrop(false);
+   for(const page of d.pages)await store.cleanupOldPreview(page).catch(()=>{});
+  });
+ };
  const removePage=()=>{if(!d||!p)return;Alert.alert('Xóa trang?','Trang sẽ bị xóa khỏi tài liệu.',[{text:'Hủy'},{text:'Xóa',style:'destructive',onPress:()=>void run('Đang xóa…',async()=>{const pages=d.pages.filter(x=>x.id!==p.id);commit({...d,pages});setPageId(pages[0]?.id??null);setEditing(null);await store.erasePage(p);})}])};
  const remove=()=>{if(!d)return;Alert.alert('Xóa tài liệu?','Thao tác này xóa toàn bộ ảnh gốc của tài liệu.',[{text:'Hủy'},{text:'Xóa',style:'destructive',onPress:()=>void run('Đang xóa…',async()=>{await store.removeDoc(d);refresh();done()})}])};
  const move=(from:number,to:number)=>{if(d)commit({...d,pages:reorder(d.pages,from,to)})};
@@ -203,7 +237,8 @@ function AppContent(){
    {!editing?<View style={row}>{btn('Khôi phục ảnh gốc',()=>void apply(defaultEdit()),false,true)}{btn('Chụp lại',()=>void capture('scan',p,'single'),false,true)}{btn('Chụp lại thủ công',()=>openCamera('single',p),false,true)}{p.previous&&btn('Lần chụp trước',()=>void run('Đang khôi phục…',async()=>{const previous=p.previous!;commit({...d,pages:d.pages.map(x=>x.id===p.id?previous:x)});setPageId(previous.id);await store.erasePage({...p,previous:undefined})}),false,true)}{btn('Xóa trang',removePage,false,true)}</View>:<View style={{...card,gap:12}}>
     {crop?muted('Kéo 4 điểm xanh đến đúng góc giấy. Thứ tự: trên trái, trên phải, dưới phải, dưới trái.'): <>
      {choice(Object.keys(labels) as Filter[],editing.filter,filter=>setEditing({...editing,filter}),f=>labels[f])}
-     {adjust('Độ sáng','brightness',-.4,.4)}{adjust('Tương phản','contrast',-.5,.7)}{adjust('Độ nét','sharpness',0,.6)}
+     {d.pages.length>1&&btn('Áp dụng bộ lọc cho tất cả trang',()=>Alert.alert('Lọc toàn bộ tài liệu?', 'Thay bộ lọc và độ sáng, nét, tương phản của '+d.pages.length+' trang. Giữ góc cắt và xoay riêng.',[{text:'Hủy'},{text:'Áp dụng',onPress:()=>applyAll(editing)}]))}
+      {adjust('Độ sáng','brightness',-.4,.4)}{adjust('Tương phản','contrast',-.5,.7)}{adjust('Độ nét','sharpness',0,.6)}
      <View style={{...row,justifyContent:'space-between'}}><Text style={{color:c.ink}}>Làm sáng vùng tối</Text><Switch value={editing.shadow} onValueChange={shadow=>setEditing({...editing,shadow})}/></View>
      {muted('Bản xem trước cập nhật khi bấm Áp dụng. Trắng đen có thể làm mất nét mảnh; ưu tiên màu hoặc xám.')}
     </>}

@@ -1,5 +1,6 @@
 import { requireNativeModule } from 'expo-modules-core';
 export default requireNativeModule<{
+  sampleCamera(tag:number):Promise<{width:number;height:number;gray:number[]}>;
   grayPreview(source:string):Promise<{width:number;height:number;gray:number[]}>;
   render(source:string,target:string,options:string):Promise<{width:number;height:number}>;
   installUpdate(source:string,digest:string):Promise<"permission"|"installer">;

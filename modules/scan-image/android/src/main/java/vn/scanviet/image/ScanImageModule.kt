@@ -169,6 +169,35 @@ class ScanImageModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("ScanImage")
+    // Sample only the camera preview texture, never the screen or its overlays.
+    AsyncFunction("sampleCamera") { tag:Int, promise:expo.modules.kotlin.Promise ->
+      val react=appContext.reactContext as? com.facebook.react.bridge.ReactContext
+        ?: error("Camera chưa sẵn sàng")
+      val root=com.facebook.react.uimanager.UIManagerHelper.getUIManagerForReactTag(react,tag)?.resolveView(tag)
+      fun texture(v:android.view.View?):android.view.View? {
+        if(v is android.view.SurfaceView && v.holder.surface.isValid)return v
+        if(v is android.view.TextureView && v.isAvailable)return v
+        if(v is android.view.ViewGroup)for(i in 0 until v.childCount)texture(v.getChildAt(i))?.let{return it}
+        return null
+      }
+      val view=texture(root) ?: error("Camera không hỗ trợ xem trước")
+      val scale=128.0/max(view.width,view.height).coerceAtLeast(1)
+      val w=max(1,(view.width*scale).roundToInt())
+      val h=max(1,(view.height*scale).roundToInt())
+      fun deliver(bitmap:Bitmap){
+      try {
+        val pixels=IntArray(w*h)
+        bitmap.getPixels(pixels,0,w,0,0,w,h)
+        promise.resolve(mapOf("width" to w,"height" to h,"gray" to pixels.map { p -> (((p shr 16) and 255)*299+((p shr 8) and 255)*587+(p and 255)*114)/1000 }))
+      } finally { bitmap.recycle() }
+      }
+      if(view is android.view.SurfaceView){
+        val dest=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        android.view.PixelCopy.request(view,dest,{ status ->
+          if(status==android.view.PixelCopy.SUCCESS)deliver(dest) else {dest.recycle();promise.reject("CAMERA_FRAME","Không đọc được khung hình",null)}
+        },android.os.Handler(android.os.Looper.getMainLooper()))
+      }else deliver((view as android.view.TextureView).getBitmap(w,h) ?: error("Chưa có ảnh"))
+    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
     AsyncFunction("installUpdate") { source:String,digest:String -> installUpdate(source,digest) }
     AsyncFunction("copyToUri") { source:String,target:String ->
       val context=appContext.reactContext ?: error("Không có ngữ cảnh ứng dụng")

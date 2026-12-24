@@ -2,7 +2,7 @@ import * as FS from 'expo-file-system/legacy';
 import * as SQLite from 'expo-sqlite';
 import ScanImage from '../modules/scan-image';
 import {detectPaperCorners} from './paperDetection';
-import {defaultEdit,id,validCorners,presets,type Doc,type Page,type Edit} from './model';
+import {scanLook,type Look,defaultEdit,id,validCorners,presets,type Doc,type Page,type Edit} from './model';
 const base=FS.documentDirectory+'scanviet/';
 const db=SQLite.openDatabaseSync('scanviet.db');
 db.execSync('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS folders(name TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);');
@@ -70,3 +70,10 @@ export async function storageInfo(){
  await walk(base);return {bytes,free:await FS.getFreeDiskStorageAsync()};
 }
 export async function clearExports(){await FS.deleteAsync(FS.cacheDirectory+'exports/',{idempotent:true})}
+
+export async function finishScan(page:Page,look:Look){
+ const img=await ScanImage.grayPreview(resolve(page.source));
+ const corners=detectPaperCorners(img.gray,img.width,img.height)??page.edit.corners;
+ const mean=img.gray.reduce((a,b)=>a+b,0)/img.gray.length;
+ return changePage(page,scanLook({...page.edit,corners},look,mean));
+}
