@@ -2,7 +2,7 @@
   "expo": {
     "name": "CAMSCAN",
     "slug": "scan-viet",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -19,7 +19,7 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0D2439"
@@ -34,7 +34,7 @@
           "vi"
         ]
       },
-      "buildNumber": "4"
+      "buildNumber": "5"
     },
     "plugins": [
       [

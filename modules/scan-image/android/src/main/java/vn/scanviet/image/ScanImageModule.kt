@@ -44,6 +44,23 @@ class ScanImageModule : Module() {
     return Bitmap.createBitmap(raw,0,0,raw.width,raw.height,m,true).also { if(it!==raw) raw.recycle() }
   }
 
+  private fun grayPreview(source:String):Map<String,Any> {
+    val raw=decode(source,192)
+    var small=raw
+    try {
+      val ratio=min(1.0,192.0/max(raw.width,raw.height))
+      small=Bitmap.createScaledBitmap(raw,max(1,(raw.width*ratio).roundToInt()),max(1,(raw.height*ratio).roundToInt()),true)
+      val w=small.width; val h=small.height
+      val pixels=IntArray(w*h)
+      small.getPixels(pixels,0,w,0,0,w,h)
+      val gray=pixels.map { p -> (((p shr 16) and 255)*299+((p shr 8) and 255)*587+(p and 255)*114)/1000 }
+      return mapOf("width" to w,"height" to h,"gray" to gray)
+    } finally {
+      if(small!==raw)small.recycle()
+      raw.recycle()
+    }
+  }
+
   private fun render(source:String,target:String,opts:String): Map<String,Int> {
     val o=JSONObject(opts)
     val limit=o.optInt("maxSide",2400).coerceIn(200,4200)
@@ -159,6 +176,7 @@ class ScanImageModule : Module() {
       output.use { out -> file(source).inputStream().use { it.copyTo(out) } }
       Unit
     }
+    AsyncFunction("grayPreview") { source:String -> grayPreview(source) }
     AsyncFunction("render") { source:String, target:String, options:String -> render(source,target,options) }
     AsyncFunction("pdf") { sources:List<String>,target:String,paper:String ->
       require(sources.isNotEmpty())

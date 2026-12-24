@@ -21,5 +21,12 @@ export function searchDocs(docs:Doc[],term:string,folder:string|null){
 }
 export const presets={high:{maxSide:3500,quality:96},standard:{maxSide:2400,quality:87},small:{maxSide:1600,quality:70}} as const;
 
-// Both primary capture modes use the native document scanner; retakes are always single-page.
+// Native scanner remains available; retakes are always single-page.
 export function scanPageLimit(mode:'single'|'batch',replace=false):number{return replace||mode==='single'?1:60}
+
+// Captures append to the current document, without closing the batch session.
+export function appendCapturedPage(doc:Doc,created:Page,replace?:Page):{doc:Doc;page:Page}{
+ const page=replace?{...created,previous:replace}:created;
+ return {page,doc:{...doc,pages:replace?doc.pages.map(p=>p.id===replace.id?page:p):[...doc.pages,page]}};
+}
+export function shouldFinishCapture(mode:'single'|'batch'):boolean{return mode==='single'}

@@ -1,6 +1,7 @@
 import * as FS from 'expo-file-system/legacy';
 import * as SQLite from 'expo-sqlite';
 import ScanImage from '../modules/scan-image';
+import {detectPaperCorners} from './paperDetection';
 import {defaultEdit,id,validCorners,presets,type Doc,type Page,type Edit} from './model';
 const base=FS.documentDirectory+'scanviet/';
 const db=SQLite.openDatabaseSync('scanviet.db');
@@ -20,14 +21,22 @@ async function render(path:string,dest:string,edit:Edit,maxSide:number,quality:n
  if(!validCorners(edit.corners)) throw Error('Bốn góc phải tạo thành vùng hợp lệ.');
  return ScanImage.render(resolve(path),dest,JSON.stringify({...edit,maxSide,quality,format}));
 }
-export async function addPage(doc:Doc,uri:string):Promise<Page>{
+export async function addPage(doc:Doc,uri:string,autoCrop=false):Promise<Page>{
  const pid=id();const root=doc.id+'/'+pid+'/';await ensure(resolve(root));
  const source=root+'original.image';const sourcePreview=root+'source.jpg';const preview=root+'preview.jpg';
  try{
  await FS.copyAsync({from:uri.startsWith('/')?'file://'+uri:uri,to:resolve(source)});
  const size=await render(source,resolve(sourcePreview),defaultEdit(),1200,93);
- await FS.copyAsync({from:resolve(sourcePreview),to:resolve(preview)});
- return {id:pid,source,sourcePreview,preview,width:size.width,height:size.height,sourceWidth:size.width,sourceHeight:size.height,edit:defaultEdit()};
+ let edit=defaultEdit(),output=size;
+ if(autoCrop){
+   try{
+     const gray=await ScanImage.grayPreview(resolve(source));
+     const corners=detectPaperCorners(gray.gray,gray.width,gray.height);
+     if(corners){edit={...edit,corners};output=await render(source,resolve(preview),edit,1200,93)}
+   }catch{edit=defaultEdit();output=size;await FS.deleteAsync(resolve(preview),{idempotent:true}).catch(()=>{})}
+ }
+ if(edit.corners.every((v,i)=>v===defaultEdit().corners[i]))await FS.copyAsync({from:resolve(sourcePreview),to:resolve(preview)});
+ return {id:pid,source,sourcePreview,preview,width:output.width,height:output.height,sourceWidth:size.width,sourceHeight:size.height,edit};
  }catch(e){await FS.deleteAsync(resolve(root),{idempotent:true});throw e;}
 }
 export async function changePage(page:Page,edit:Edit):Promise<Page>{

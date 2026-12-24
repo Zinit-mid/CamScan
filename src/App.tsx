@@ -10,7 +10,7 @@ import * as Picker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import * as FS from 'expo-file-system/legacy';
 import DocumentScanner,{ResponseType} from 'react-native-document-scanner-plugin';
-import {defaultEdit,reorder,searchDocs,validCorners,presets,scanPageLimit,type Doc,type Page,type Edit,type Filter} from './model';
+import {defaultEdit,reorder,searchDocs,validCorners,presets,scanPageLimit,appendCapturedPage,type Doc,type Page,type Edit,type Filter} from './model';
 import * as store from './storage';
 type Choice = 'system'|'light'|'dark';
 type Format = 'pdf'|'jpg'|'png';
@@ -48,6 +48,7 @@ function AppContent(){
  const [dragIndex,setDragIndex]=useState<number|null>(null);
  const [cameraOpen,setCameraOpen]=useState(false);
  const [cameraMode,setCameraMode]=useState<CaptureMode>('batch');
+ const [cameraAutoCrop,setCameraAutoCrop]=useState(false);
  const cameraDoc=useRef<Doc|null>(null);
  const cameraFirst=useRef<Page|null>(null);
  const cameraReplace=useRef<Page|null>(null);
@@ -66,28 +67,26 @@ function AppContent(){
   setPageId(page.id);setEditing(manual?{...page.edit,corners:[...page.edit.corners]}:null);setCrop(manual);setCornerDragging(false);
   requestAnimationFrame(()=>editorScroll.current?.scrollTo({y:0,animated:false}));
  };
- const openCamera=(mode:CaptureMode,replace?:Page)=>{
+ const openCamera=(mode:CaptureMode,replace?:Page,autoCrop=false)=>{
   if(lock.current)return;
   cameraDoc.current=d??store.newDoc(folder??'');cameraFirst.current=null;cameraReplace.current=replace??null;
-  setCameraMode(replace?'single':mode);setCameraOpen(true);
+  setCameraMode(replace?'single':mode);setCameraAutoCrop(autoCrop);setCameraOpen(true);
  };
  const finishCamera=()=>{
   const first=cameraFirst.current;
   setCameraOpen(false);cameraDoc.current=null;cameraFirst.current=null;cameraReplace.current=null;
-  if(first)reviewPage(first,true);
+  if(first)reviewPage(first,!cameraAutoCrop||first.edit.corners.every((v,i)=>v===defaultEdit().corners[i]));
  };
  async function saveCameraPage(uri:string){
   const doc=cameraDoc.current;
   if(!doc)throw Error('Phiên chụp đã kết thúc.');
-  const created=await store.addPage(doc,uri);
-  const old=cameraReplace.current;
-  const page=old?{...created,previous:old}:created;
-  const next={...doc,pages:old?doc.pages.map(x=>x.id===old.id?page:x):[...doc.pages,page]};
+  const created=await store.addPage(doc,uri,cameraAutoCrop);
+  const {page,doc:next}=appendCapturedPage(doc,created,cameraReplace.current??undefined);
   commit(next);cameraDoc.current=next;cameraReplace.current=null;
   if(!cameraFirst.current)cameraFirst.current=page;
   setCurrent(next.id);setPageId(page.id);
   await FS.deleteAsync(uri,{idempotent:true}).catch(()=>{});
-  return store.resolve(page.preview);
+  return {preview:store.resolve(page.preview),detected:page.edit.corners.some((v,i)=>v!==defaultEdit().corners[i])};
  }
  async function checkVersion(){
   if(updating.current)return;updating.current=true;setUpdateBusy(true);setUpdateStatus('Đang kiểm tra GitHub…');setUpdateProgress(0);
@@ -108,7 +107,7 @@ function AppContent(){
    if(mode==='scan'){
      if(Platform.OS==='android'){const permission=await Picker.requestCameraPermissionsAsync();if(!permission.granted)throw Error('Hãy cấp quyền camera trong cài đặt điện thoại.')}
      try{const result=await DocumentScanner.scanDocument({responseType:ResponseType.ImageFilePath, croppedImageQuality:100,maxNumDocuments:scanPageLimit(scanMode,!!replace)});uris=result.scannedImages??[];}
-     catch(e){Alert.alert('Máy scan native chưa sẵn sàng','Hãy kết nối mạng một lần để tải tài nguyên Google Play Services (Android) hoặc dùng camera thường. '+err(e),[{text:'Đóng'},{text:'Camera thường',onPress:()=>openCamera(scanMode,replace)}]);return;}
+     catch(e){Alert.alert('Máy scan native chưa sẵn sàng','Hãy kết nối mạng một lần để tải tài nguyên Google Play Services (Android) hoặc dùng camera thường. '+err(e),[{text:'Đóng'},{text:'Camera thường',onPress:()=>openCamera(scanMode,replace,true)}]);return;}
    }else if(mode==='import'){
      const res=await Picker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:!replace,selectionLimit:replace?1:0,quality:1});
      if(!res.canceled)uris=res.assets.map(x=>x.uri);
@@ -171,9 +170,9 @@ function AppContent(){
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View style={{flex:1}}><Text style={{color:'#9ae5d6',fontSize:12,fontWeight:'700'}}>QUÉT TÀI LIỆU</Text><Text style={{color:'#fff',fontSize:24,fontWeight:'800',marginTop:4}}>Tạo bản scan</Text></View><IconButton icon="scanner" iconColor="#9ae5d6" size={36}/></View>
     <View style={{flexDirection:'row',gap:10}}>
       <Pressable onPress={()=>void capture('scan',undefined,'single')} style={{flex:1,backgroundColor:'#f2fcfa',padding:13,borderRadius:14,gap:5}} accessibilityRole="button"><Text style={{color:'#076e66',fontWeight:'800',fontSize:17}}>Một trang</Text><Text style={{color:'#345769',fontSize:12}}>Tự căn mép · 1 trang</Text></Pressable>
-      <Pressable onPress={()=>void capture('scan',undefined,'batch')} style={{flex:1,backgroundColor:'#73dec8',padding:13,borderRadius:14,gap:5}} accessibilityRole="button"><Text style={{color:'#0b3943',fontWeight:'800',fontSize:17}}>Nhiều trang</Text><Text style={{color:'#155458',fontSize:12}}>Tự căn mép · nhiều trang</Text></Pressable>
+      <Pressable onPress={()=>openCamera('batch',undefined,true)} style={{flex:1,backgroundColor:'#73dec8',padding:13,borderRadius:14,gap:5}} accessibilityRole="button"><Text style={{color:'#0b3943',fontWeight:'800',fontSize:17}}>Nhiều trang</Text><Text style={{color:'#155458',fontSize:12}}>Chụp liên tục · không quay lại</Text></Pressable>
     </View>
-    <Button mode="outlined" textColor="#edf9f8" icon="camera-outline" style={{borderColor:'#648899',borderRadius:12}} onPress={()=>openCamera('batch')}>Camera thủ công (giữ ảnh gốc)</Button>
+    <Button mode="outlined" textColor="#edf9f8" icon="auto-fix" style={{borderColor:'#648899',borderRadius:12}} onPress={()=>void capture('scan',undefined,'batch')}>Máy scan tự động (native)</Button><Button mode="text" textColor="#edf9f8" icon="camera-outline" onPress={()=>openCamera('batch')}>Camera thủ công (giữ nguyên khung)</Button>
    </View>
    <View style={{flexDirection:'row',gap:10}}>
     <Button style={{flex:1}} mode="contained-tonal" icon="image-multiple-outline" onPress={()=>void capture('import')}>Nhập ảnh</Button>
@@ -213,7 +212,7 @@ function AppContent(){
    <ScrollView horizontal scrollEnabled={dragIndex===null} contentContainerStyle={{gap:8}}>{d.pages.map((page,i)=><View key={page.id}><Pressable key={page.id} onPress={()=>selectPage(page.id)}  style={{borderWidth:2,borderColor:page.id===p.id?c.primary:dragIndex===i?'#e29c35':c.line,padding:3,borderRadius:9,backgroundColor:c.panel,alignItems:'center'}}><Image source={store.resolve(page.preview)} style={{width:64,height:80}} contentFit="contain"/><Text style={{color:c.ink,fontSize:12}}>{i+1}</Text></Pressable><DragHandle index={i} onStart={()=>setDragIndex(i)} onEnd={delta=>{setDragIndex(null);move(i,Math.max(0,Math.min(d.pages.length-1,i+Math.round(delta/82))))}} color={c.muted}/></View>)}</ScrollView>
    {dragIndex!==null&&muted('Kéo ngang để đổi thứ tự trang.')}
    </>:muted('Tài liệu trống. Hãy thêm trang.')}
-   <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Button mode="contained" icon="camera-plus-outline" onPress={()=>void capture('scan',undefined,'batch')}>Quét thêm trang</Button><Button mode="contained-tonal" icon="camera-outline" onPress={()=>openCamera('batch')}>Camera thủ công</Button><Button mode="contained-tonal" icon="image-plus" onPress={()=>void capture('import')}>Nhập ảnh</Button></View>
+   <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Button mode="contained" icon="camera-plus-outline" onPress={()=>openCamera('batch',undefined,true)}>Chụp liên tục</Button><Button mode="contained-tonal" icon="auto-fix" onPress={()=>void capture('scan',undefined,'batch')}>Quét tự động</Button><Button mode="contained-tonal" icon="camera-outline" onPress={()=>openCamera('batch')}>Camera thủ công</Button><Button mode="contained-tonal" icon="image-plus" onPress={()=>void capture('import')}>Nhập ảnh</Button></View>
    {btn('Xóa tài liệu',remove,false,true)}
   </ScrollView>}
   <Modal visible={folderDialog} transparent animationType="fade" onRequestClose={()=>setFolderDialog(false)}><View style={styles.overlay}><View style={{...card,gap:14,width:'90%',maxWidth:480}}>{heading('Thư mục mới')}<TextInput style={input} value={newFolder} onChangeText={setNewFolder} placeholder="Tên thư mục" placeholderTextColor={c.muted}/><View style={row}>{btn('Hủy',()=>setFolderDialog(false))}{btn('Tạo',()=>{store.addFolder(newFolder);setFolders(store.folders());setFolder(newFolder.trim());setNewFolder('');setFolderDialog(false)},true,false,!newFolder.trim())}</View></View></View></Modal>
@@ -224,7 +223,7 @@ function AppContent(){
    <View style={{...card,gap:12}}>{heading('Định dạng')}{choice(['pdf','jpg','png'] as Format[],format,v=>{setFormat(v);setExports([])},v=>v.toUpperCase())}{format==='pdf'&&<>{heading('Khổ giấy')}{choice(['A4','A5','original'] as Paper[],paper,v=>{setPaper(v);setExports([])},v=>v==='original'?'Tỉ lệ gốc':v)}</>}{heading('Chất lượng')}{choice(['high','standard','small'] as Quality[],quality,v=>{setQuality(v);setExports([])},v=>({high:'Cao',standard:'Tiêu chuẩn',small:'Dung lượng nhỏ'}[v]))}{btn('Tạo tệp',()=>{if(d)void run('Đang xuất…',async()=>setExports(await store.exportDoc(d,format,paper,quality,i=>setBusy('Đang xuất '+i+'/'+d.pages.length))))},true)}</View>
    {exports.length>0&&<View style={{...card,gap:10}}>{heading('Đã tạo '+exports.length+' tệp')}{Platform.OS==='android'&&btn('Lưu tất cả vào thư mục',()=>void saveFiles(),true)}{exports.map(uri=><React.Fragment key={uri}>{btn('Chia sẻ '+decodeURIComponent(uri.split('/').pop()??''),()=>void share(uri))}</React.Fragment>)}</View>}
   </ScrollView></SafeAreaView></Modal>
-  {cameraOpen&&<BatchCamera mode={cameraMode} onMode={m=>{if(!cameraReplace.current)setCameraMode(m)}} onSave={saveCameraPage} onClose={finishCamera} onDone={finishCamera}/>}
+  {cameraOpen&&<BatchCamera mode={cameraMode} autoCrop={cameraAutoCrop} onMode={m=>{if(!cameraReplace.current)setCameraMode(m)}} onSave={saveCameraPage} onClose={finishCamera} onDone={finishCamera}/>}
   <Modal visible={!!busy} transparent animationType="fade" onRequestClose={()=>{}}><View style={styles.overlay}><View style={{...card,alignItems:'center',gap:12}}><ActivityIndicator size="large" color={c.primary}/><Text style={{color:c.ink,fontWeight:'600'}}>{busy}</Text></View></View></Modal>
  </SafeAreaView></PaperProvider>;
 }

@@ -45,6 +45,19 @@ public class ScanImageModule: Module {
   }
   public func definition() -> ModuleDefinition {
     Name("ScanImage")
+    AsyncFunction("grayPreview") { (source:String) -> [String:Any] in
+      let img=try self.load(source,192)
+      guard let cg=self.ci.createCGImage(img,from:img.extent) else { throw self.fail("Không đọc được ảnh") }
+      let w=cg.width,h=cg.height
+      var pixels=[UInt8](repeating:0,count:w*h)
+      let drawn=pixels.withUnsafeMutableBytes { bytes -> Bool in
+        guard let ctx=CGContext(data:bytes.baseAddress,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue) else { return false }
+        ctx.draw(cg,in:CGRect(x:0,y:0,width:w,height:h))
+        return true
+      }
+      guard drawn else { throw self.fail("Không thể tạo bản xem trước") }
+      return ["width":w,"height":h,"gray":pixels.map{Int($0)}]
+    }
     AsyncFunction("render") { (source:String,target:String,options:String) -> [String:Int] in
       try self.render(source,target,options)
     }

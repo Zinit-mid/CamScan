@@ -4,15 +4,17 @@ import {CameraView,useCameraPermissions} from 'expo-camera';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
 import {IconButton,Button,SegmentedButtons} from 'react-native-paper';
+import {shouldFinishCapture} from './model';
 
 export type CaptureMode='single'|'batch';
-export default function BatchCamera({mode,onMode,onSave,onClose,onDone}:{mode:CaptureMode;onMode:(m:CaptureMode)=>void;onSave:(uri:string)=>Promise<string>;onClose:()=>void;onDone:()=>void}){
+export default function BatchCamera({mode,autoCrop,onMode,onSave,onClose,onDone}:{mode:CaptureMode;autoCrop:boolean;onMode:(m:CaptureMode)=>void;onSave:(uri:string)=>Promise<{preview:string;detected:boolean}>;onClose:()=>void;onDone:()=>void}){
  const camera=useRef<CameraView>(null);
  const [permission,request]=useCameraPermissions();
  const [ready,setReady]=useState(false);
  const [working,setWorking]=useState(false);
  const [torch,setTorch]=useState(false);
  const [shots,setShots]=useState<string[]>([]);
+ const [notice,setNotice]=useState('');
  const gate=useRef(false);
  const close=()=>{if(gate.current)return;shots.length?onDone():onClose()};
  const shoot=async()=>{
@@ -21,29 +23,30 @@ export default function BatchCamera({mode,onMode,onSave,onClose,onDone}:{mode:Ca
    try{
     const pic=await camera.current.takePictureAsync({quality:0.96,skipProcessing:false});
     if(!pic?.uri)throw Error('Camera chưa trả ảnh.');
-    const preview=await onSave(pic.uri);
-    setShots(a=>[...a,preview]);
-    if(mode==='single')onDone();
+    const saved=await onSave(pic.uri);
+    setShots(a=>[...a,saved.preview]);
+    setNotice(autoCrop?(saved.detected?'Đã căn mép · chụp trang tiếp theo':'Đã lưu ảnh gốc · chỉnh khung sau khi kết thúc'):'Đã lưu · chụp trang tiếp theo');
+    if(shouldFinishCapture(mode))onDone();
    }catch(e){Alert.alert('Không chụp được',e instanceof Error?e.message:String(e))}
    finally{gate.current=false;setWorking(false)}
  };
  return <Modal visible animationType="slide" onRequestClose={close}>
  <SafeAreaView style={styles.root}>
-  <View style={styles.bar}><IconButton icon="close" iconColor="#fff" disabled={working} onPress={close} accessibilityLabel="Đóng camera"/><View style={{flex:1}}><Text style={styles.title}>Chụp tài liệu</Text><Text style={styles.sub}>{shots.length} trang đã lưu</Text></View><IconButton icon={torch?'flashlight-off':'flashlight'} iconColor="#fff" onPress={()=>setTorch(t=>!t)} disabled={working}/></View>
+  <View style={styles.bar}><IconButton icon="close" iconColor="#fff" disabled={working} onPress={close} accessibilityLabel="Đóng camera"/><View style={{flex:1}}><Text style={styles.title}>{mode==='batch'?'Chụp liên tục':'Chụp một trang'}</Text><Text style={styles.sub}>{shots.length} trang đã lưu</Text></View><IconButton icon={torch?'flashlight-off':'flashlight'} iconColor="#fff" onPress={()=>setTorch(t=>!t)} disabled={working}/></View>
   {!permission?<ActivityIndicator color="#81e4ce"/>:!permission.granted?<View style={styles.center}><Text style={styles.title}>Cần quyền camera</Text><Text style={styles.sub}>Các ảnh được lưu trực tiếp trên thiết bị.</Text><Button mode="contained" onPress={()=>void request()}>Cấp quyền camera</Button><Button textColor="#fff" onPress={close}>Quay lại</Button></View>:
  <View style={styles.preview}>
    <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={()=>setReady(true)} onMountError={e=>Alert.alert('Camera',e.message)}/>
    <View pointerEvents="none" style={styles.frame}>
       {['tl','tr','bl','br'].map(k=><View key={k} style={[styles.corner,k.includes('t')?{top:0,borderTopWidth:3}:{bottom:0,borderBottomWidth:3},k.includes('l')?{left:0,borderLeftWidth:3}:{right:0,borderRightWidth:3}]}/>)}
    </View>
-   <View pointerEvents="none" style={styles.hint}><Text style={styles.hintText}>Đặt giấy trong khung; chỉnh 4 góc sau khi chụp</Text></View>
+   <View pointerEvents="none" style={styles.hint}><Text style={styles.hintText}>{working?'Đang lưu trang…':notice|| (autoCrop?'Đặt giấy trong khung · tự căn mép sau khi chụp':'Đặt giấy trong khung · chỉnh góc sau khi chụp')}</Text></View>
  </View>}
  <View style={{paddingHorizontal:18,paddingTop:12,gap:12}}>
  <SegmentedButtons value={mode} onValueChange={v=>onMode(v as CaptureMode)} buttons={[{value:'single',label:'Một trang',icon:'file-outline',disabled:working||shots.length>0},{value:'batch',label:'Nhiều trang',icon:'file-multiple-outline',disabled:working||shots.length>0}]} theme={{colors:{secondaryContainer:'#1c655c',onSecondaryContainer:'#fff',onSurface:'#e5efef',outline:'#577178'}}}/>
  <View style={styles.controls}>
   <View style={{width:66,alignItems:'center',gap:4}}>{shots.length>0?<Image source={shots[shots.length-1]} style={{width:48,height:55,borderRadius:6,backgroundColor:'#fff'}} contentFit="contain"/>:<View style={styles.thumbnail}/>}<Text style={styles.sub}>{shots.length} trang</Text></View>
-  <Pressable accessibilityRole="button" accessibilityLabel="Chụp ảnh" disabled={!ready||working||!permission?.granted} onPress={()=>void shoot()} style={[styles.shutter,(!ready||working||!permission?.granted)&&{opacity:.5}]}>{working?<ActivityIndicator color="#071e27"/>:<View style={styles.shutterInner}/>}</Pressable>
-  <Pressable onPress={onDone} disabled={!shots.length||working} accessibilityRole="button" style={{width:84,alignItems:'center',opacity:!shots.length||working?.4:1}}><Text style={{color:'#81e4ce',fontWeight:'800',fontSize:15}}>Hoàn tất</Text></Pressable>
+  <Pressable accessibilityRole="button" accessibilityLabel="Chụp trang tiếp theo" disabled={!ready||working||!permission?.granted} onPress={()=>void shoot()} style={[styles.shutter,(!ready||working||!permission?.granted)&&{opacity:.5}]}>{working?<ActivityIndicator color="#071e27"/>:<View style={styles.shutterInner}/>}</Pressable>
+  <Pressable onPress={close} disabled={!shots.length||working} accessibilityRole="button" style={{width:84,alignItems:'center',opacity:!shots.length||working?.4:1}}><Text style={{color:'#81e4ce',fontWeight:'800',fontSize:15}}>Kết thúc</Text></Pressable>
  </View>
  </View>
  </SafeAreaView></Modal>;

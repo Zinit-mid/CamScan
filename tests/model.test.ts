@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultEdit,validCorners,reorder,searchDocs,presets,scanPageLimit,type Doc} from '../src/model.ts';
+import {defaultEdit,validCorners,reorder,searchDocs,presets,scanPageLimit,appendCapturedPage,shouldFinishCapture,type Doc,type Page} from '../src/model.ts';
 test('default edit retains the full page and is non-destructive',()=>{const a=defaultEdit(),b=defaultEdit();a.corners[0]=.15;assert.equal(b.corners[0],0);assert.equal(b.filter,'original');assert.equal(b.rotation,0);assert.ok(validCorners(b.corners))});
 test('valid convex quadrilateral',()=>assert.ok(validCorners([.11,.1,.9,.15,.86,.9,.06,.8])));
 test('reject crossing, inverted, tiny, invalid and out-of-bounds corners',()=>{for(const q of [[0,0,1,1,1,0,0,1],[1,0,0,0,0,1,1,1],[0,0,.00001,0,.00001,.00001,0,.00001],[-1,0,1,0,1,1,0,1],[0,NaN,1,0,1,1,0,1],[0,1]])assert.equal(validCorners(q),false)});
@@ -9,3 +9,7 @@ test('Vietnamese unsign search and folder filtering',()=>{const a:Doc={id:'a',na
 test('quality presets have decreasing resolution and JPEG quality',()=>{assert.ok(presets.high.maxSide>presets.standard.maxSide&&presets.standard.maxSide>presets.small.maxSide);assert.ok(presets.high.quality>presets.standard.quality&&presets.standard.quality>presets.small.quality)});
 
 test('native scan supports one page or continuous pages and retakes never append extra pages',()=>{assert.equal(scanPageLimit('single'),1);assert.equal(scanPageLimit('batch'),60);assert.equal(scanPageLimit('batch',true),1)});
+
+const samplePage=(i:number):Page=>({id:String(i),source:String(i)+'.jpg',sourcePreview:'raw.jpg',preview:'preview.jpg',width:100,height:100,sourceWidth:100,sourceHeight:100,edit:defaultEdit()});
+test('continuous session saves 20 pages in order and never finishes after a capture',()=>{let doc:Doc={id:'batch',name:'Batch',folder:'',updated:0,pages:[]};for(let i=1;i<=20;i++){doc=appendCapturedPage(doc,samplePage(i)).doc;assert.equal(shouldFinishCapture('batch'),false);assert.equal(doc.pages.length,i)}assert.deepEqual(doc.pages.map(p=>p.id),Array.from({length:20},(_,i)=>String(i+1)));assert.equal(shouldFinishCapture('single'),true)});
+test('retake replaces a page in its original position, retaining original',()=>{const doc:Doc={id:'batch',name:'Batch',folder:'',updated:0,pages:[samplePage(1),samplePage(2)]};const result=appendCapturedPage(doc,samplePage(3),doc.pages[0]);assert.deepEqual(result.doc.pages.map(p=>p.id),['3','2']);assert.equal(result.page.previous?.id,'1');assert.equal(doc.pages[0].id,'1')});

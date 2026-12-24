@@ -1,4 +1,4 @@
-# CAMSCAN 0.2.2 — mã nguồn thử nghiệm
+# CAMSCAN 0.2.3 — mã nguồn thử nghiệm
 
 Ứng dụng scan ảnh tài liệu offline, tiếng Việt, React Native/Expo SDK 54.
 Đây là bản phát triển; Android có CI build, chưa nghiệm thu đầy đủ trên điện thoại. Không phải bản phát hành chính thức.
@@ -85,3 +85,6 @@ Repository chính thức: https://github.com/Zinit-mid/CamScan (tên repo CamSca
 
 ## 0.2.2 — Đổi tên ứng dụng
 Tên hiển thị CAMSCAN. Giữ nguyên package `vn.scanviet.app`, icon, dữ liệu nội bộ và tên APK `ScanViet-<version>-arm64.apk` để trình cập nhật các phiên bản cũ nhận được bản mới. Không thay đổi chức năng scan hoặc chỉnh ảnh từ 0.2.1.
+
+## 0.2.3 — Camera chụp liên tục
+Nút Nhiều trang và Chụp liên tục mở camera trong ứng dụng. Mỗi lần bấm nút chụp sẽ lưu một trang, giữ camera mở và tự sẵn sàng cho lần tiếp theo, không yêu cầu xác nhận hoặc quay lại. Nút Kết thúc mới mở trình chỉnh sửa. Căn mép hậu kỳ offline dùng preview xám nhỏ và tứ giác lồi; ưu tiên giấy sáng trên mặt nền tối, không tự crop khi thiếu độ tương phản hoặc giấy chạm rìa. Ảnh nguồn đầy đủ được giữ, chỉnh 4 góc và bộ lọc vẫn hoạt động. Máy scan native (tự phát hiện mép và có thể tự chụp tùy thiết bị) vẫn có nút riêng. Camera liên tục cần một lần bấm chụp cho mỗi trang, không phải tự bấm shutter khi thay tờ. iOS chưa build/test.

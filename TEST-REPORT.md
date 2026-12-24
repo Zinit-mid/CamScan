@@ -49,3 +49,7 @@
 
 ## 0.2.2 — CAMSCAN
 - Đổi nhãn ứng dụng, tiêu đề giao diện, thông báo quyền/cập nhật và tiêu đề prerelease. Giữ nguyên package, thư mục dữ liệu, chứng chỉ ký thử nghiệm và quy ước tên APK tương thích updater cũ. CI build và cài đè thực tế cần xác minh.
+
+## 0.2.3 — chụp liên tục
+- Cập nhật luồng Nhiều trang: camera luôn mở giữa các lần chụp, tự lưu từng trang; nút Kết thúc mới mở chỉnh sửa. Máy scan native vẫn là lựa chọn riêng; camera thủ công vẫn giữ toàn khung.
+- Unit tests: 2 bài kiểm tra phiên chụp 20 trang bảo toàn thứ tự và chụp lại đúng vị trí; 4 bài kiểm tra tứ giác trên hình mô phỏng (thẳng, nghiêng, tương phản thấp, chạm rìa, nhỏ, thiếu dữ liệu). Không phải thử camera thật. Cần kiểm tra tốc độ camera, phát hiện mép trên giấy thực, bóng đổ, chất lượng render, PDF 20 trang, cập nhật và iOS.
