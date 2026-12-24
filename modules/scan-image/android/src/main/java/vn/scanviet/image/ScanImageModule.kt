@@ -4,6 +4,13 @@ import android.graphics.*
 import android.graphics.pdf.PdfDocument
 import android.media.ExifInterface
 import android.net.Uri
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.PackageInfo
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.security.MessageDigest
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
@@ -103,8 +110,49 @@ class ScanImageModule : Module() {
     } finally { if(!src.isRecycled) src.recycle(); result?.let { if(!it.isRecycled) it.recycle() } }
   }
 
+  @Suppress("DEPRECATION")
+  private fun versionCode(info:PackageInfo):Long =
+    if(Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+
+  @Suppress("DEPRECATION")
+  private fun certificates(info:PackageInfo):Set<String> {
+    val signatures = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures
+    return signatures?.map { bytesHex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray())) }?.toSet() ?: emptySet()
+  }
+  private fun bytesHex(bytes:ByteArray):String = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
+
+  @Suppress("DEPRECATION")
+  private fun installUpdate(source:String,expectedDigest:String):String {
+    val context=appContext.reactContext ?: error("Ứng dụng chưa sẵn sàng")
+    val apk=file(source).canonicalFile
+    val root=File(context.cacheDir,"scan-updates").canonicalFile
+    require(apk.parentFile==root && apk.isFile && apk.length()>0) { "Tệp cập nhật không hợp lệ." }
+    require(expectedDigest.matches(Regex("[a-fA-F0-9]{64}"))) { "Thiếu mã kiểm tra tệp cập nhật." }
+    val digest=MessageDigest.getInstance("SHA-256")
+    apk.inputStream().use { input -> val buffer=ByteArray(65536); while(true){ val count=input.read(buffer); if(count<0)break; digest.update(buffer,0,count) } }
+    require(bytesHex(digest.digest()).equals(expectedDigest,true)) { "Tệp cập nhật bị lỗi hoặc không đúng mã kiểm tra." }
+    val pm=context.packageManager
+    val flags=if(Build.VERSION.SDK_INT>=28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+    val installed=pm.getPackageInfo(context.packageName,flags)
+    val incoming=pm.getPackageArchiveInfo(apk.absolutePath,flags) ?: error("Không đọc được gói APK.")
+    require(incoming.packageName==context.packageName) { "APK không thuộc Scan Việt." }
+    require(versionCode(incoming)>versionCode(installed)) { "Phiên bản APK không mới hơn phiên bản đang cài." }
+    val sig=certificates(installed)
+    require(sig.isNotEmpty() && sig==certificates(incoming)) { "Chữ ký APK khác với bản đang cài; không thể cập nhật an toàn." }
+    if(Build.VERSION.SDK_INT>=26 && !pm.canRequestPackageInstalls()){
+      val settings=Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(settings)
+      return "permission"
+    }
+    val uri=FileProvider.getUriForFile(context,context.packageName+".scanupdate",apk)
+    val intent=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(intent)
+    return "installer"
+  }
+
   override fun definition() = ModuleDefinition {
     Name("ScanImage")
+    AsyncFunction("installUpdate") { source:String,digest:String -> installUpdate(source,digest) }
     AsyncFunction("copyToUri") { source:String,target:String ->
       val context=appContext.reactContext ?: error("Không có ngữ cảnh ứng dụng")
       val output=context.contentResolver.openOutputStream(Uri.parse(target),"w") ?: error("Không ghi được tệp")

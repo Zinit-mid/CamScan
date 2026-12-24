@@ -34,3 +34,9 @@
 3. Tối ưu chất lượng native: cân bằng chiếu sáng cục bộ, xử lý nét mảnh, đo RAM và PDF 20+ trang. Thêm recovery cho ảnh mồ côi nếu app bị kill giữa lúc ghi.
 4. Thực hiện fallback CameraX/OpenCV tự phát hiện mép nếu cần các máy không GMS. Hiện có camera thường + chỉnh thủ công.
 5. Build iOS trên Mac; rà soát camera permission, ngôn ngữ, backup và dung lượng. Sau nghiệm thu mới phát hành.
+
+
+## 0.2.0 — phát triển
+- TypeScript: đạt; Expo SDK dependency check: đạt; 9/9 unit tests, gồm 3 kiểm thử chọn bản cập nhật (phiên bản mới hơn, thứ tự semver, từ chối draft/URL không đúng/digest thiếu).
+- Expo prebuild Android: đạt, sinh icon; keytool xác nhận chứng chỉ debug trùng bản 0.1.0.
+- Kiểm thử thiết bị còn bắt buộc: camera một trang, camera nhiều trang 20 ảnh, tạm dừng/đóng app khi chụp, PDF đúng thứ tự, từ chối quyền camera; màn hình sáng/tối; cập nhật 0.1.0 → 0.2.0 giữ dữ liệu; cập nhật qua app từ phiên bản 0.2.0 lên bản mới hơn; từ chối APK sai package, chữ ký, hash và downgrade. CI chưa thay thế kiểm thử thiết bị.

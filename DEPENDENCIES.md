@@ -25,3 +25,8 @@ Phiên bản đã cài (package-lock.json); license lấy từ metadata package 
 - React Native: https://github.com/facebook/react-native
 - Expo: https://github.com/expo/expo
 - Không tích hợp OCR, AI API hoặc server.
+
+## Bổ sung 0.2.0
+- Expo Camera 17.0.x (MIT): https://github.com/expo/expo/tree/main/packages/expo-camera
+- React Native Paper 5.15.5 (MIT): https://github.com/callstack/react-native-paper
+- Expo Vector Icons 15.x (MIT): https://github.com/expo/vector-icons

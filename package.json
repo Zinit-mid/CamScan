@@ -1,6 +1,35 @@
 {
-  "name":"scan-viet","version":"0.1.0","private":true,"main":"index.ts",
-  "scripts":{"start":"expo start --dev-client","android":"expo run:android","ios":"expo run:ios","typecheck":"tsc --noEmit","test":"node --experimental-strip-types --test tests/*.test.ts","bundle:android":"expo export --platform android","prebuild":"expo prebuild"},
-  "dependencies":{"expo":"~54.0.33","react":"19.1.0","react-native":"0.81.5","react-native-document-scanner-plugin":"2.0.4","expo-file-system":"~19.0.21","expo-image-picker":"~17.0.10","expo-sharing":"~14.0.8","expo-sqlite":"~16.0.10","expo-image":"~3.0.11","expo-dev-client":"~6.0.20","react-native-safe-area-context":"~5.6.0"},
-  "devDependencies":{"typescript":"~5.9.2","@types/react":"~19.1.10"}
+  "name": "scan-viet",
+  "version": "0.2.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "bundle:android": "expo export --platform android",
+    "prebuild": "expo prebuild"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^15.1.1",
+    "expo": "~54.0.33",
+    "expo-camera": "~17.0.10",
+    "expo-dev-client": "~6.0.20",
+    "expo-file-system": "~19.0.21",
+    "expo-image": "~3.0.11",
+    "expo-image-picker": "~17.0.10",
+    "expo-sharing": "~14.0.8",
+    "expo-sqlite": "~16.0.10",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "react-native-document-scanner-plugin": "2.0.4",
+    "react-native-paper": "^5.15.5",
+    "react-native-safe-area-context": "~5.6.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.1.10",
+    "typescript": "~5.9.2"
+  }
 }

@@ -66,3 +66,12 @@ Xem TEST-REPORT.md và DEPENDENCIES.md. Chỉ sau khi build native thành công 
 Chi tiết kiến trúc, lộ trình và tiêu chí nghiệm thu tại [docs/SCANVIET-CONNECT.md](docs/SCANVIET-CONNECT.md). Chưa triển khai truyền tệp. CI Android thực hiện khi push main hoặc chạy thủ công. APK kiểm thử chưa phải release chính thức.
 
 Repository chính thức: https://github.com/Zinit-mid/CamScan (tên repo CamScan; tên ứng dụng Scan Việt).
+
+
+## Bản 0.2.0 — chụp liên tiếp và cập nhật trong ứng dụng
+- Trang chủ: Một trang (lưu rồi mở tài liệu), Nhiều trang (camera giữ mở, mỗi lần chụp lưu ngay vào cùng tài liệu; Hoàn tất rồi Xuất tệp → PDF), Quét tự động (máy scan native). Camera chụp liên tiếp có khung hướng dẫn, không tự phát hiện giấy; dùng Quét tự động nếu cần căn mép tự động.
+- React Native Paper 5.15.5, thiết kế màu navy/mint và icon tài liệu quét riêng; giữ thư viện, chỉnh sửa, xuất file.
+- Cài đặt → Phiên bản ứng dụng → Kiểm tra cập nhật. Đọc bản thử nghiệm từ GitHub Releases của CamScan, tải APK với tiến độ. Kiểm tra SHA-256, package ID, versionCode mới hơn và chữ ký trùng bản đang cài trước khi mở trình cài đặt hệ thống. Android có thể yêu cầu cấp quyền cho Scan Việt cài ứng dụng; quay lại và bấm Cài đặt cập nhật một lần nữa. Không gỡ app để cập nhật.
+- Từ 0.1.0 lên 0.2.0 cần cài APK một lần do 0.1.0 chưa có trình cập nhật. Bản thử nghiệm vẫn dùng khóa debug của bản 0.1.0 để cài đè (khóa debug không thích hợp cho phát hành chính thức); trước production cần khóa riêng bền vững, quy trình chuyển đổi/sao lưu dữ liệu và xác minh chữ ký.
+- Bản cập nhật chỉ tải từ URL GitHub CamScan chính xác và yêu cầu digest do GitHub cung cấp; không tự cài ngầm. Không yêu cầu kết nối mạng cho camera thường.
+- Chưa kiểm thử camera và trình cài đặt trên thiết bị thật. Chưa mở rộng kết nối PC Tool.

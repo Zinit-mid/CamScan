@@ -1,1 +1,68 @@
-{"expo":{"name":"Scan Việt","slug":"scan-viet","version":"0.1.0","orientation":"default","userInterfaceStyle":"automatic","newArchEnabled":true,"updates":{"enabled":false},"android":{"package":"vn.scanviet.app","allowBackup":false,"blockedPermissions":["android.permission.RECORD_AUDIO","android.permission.READ_MEDIA_AUDIO","android.permission.READ_MEDIA_VIDEO","android.permission.READ_EXTERNAL_STORAGE","android.permission.WRITE_EXTERNAL_STORAGE"]},"ios":{"bundleIdentifier":"vn.scanviet.app","supportsTablet":true,"infoPlist":{"CFBundleDevelopmentRegion":"vi","CFBundleLocalizations":["vi"]}},"plugins":[["react-native-document-scanner-plugin",{"cameraPermission":"Cho phép Scan Việt chụp tài liệu."}],["expo-image-picker",{"photosPermission":"Cho phép chọn ảnh tài liệu.","cameraPermission":"Cho phép chụp tài liệu.","microphonePermission":false}]],"autolinking":{"nativeModulesDir":"./modules"}}}
+{
+  "expo": {
+    "name": "Scan Việt",
+    "slug": "scan-viet",
+    "version": "0.2.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "updates": {
+      "enabled": false
+    },
+    "android": {
+      "package": "vn.scanviet.app",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0D2439"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "vn.scanviet.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "vi",
+        "CFBundleLocalizations": [
+          "vi"
+        ]
+      },
+      "buildNumber": "2"
+    },
+    "plugins": [
+      [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "Cho phép Scan Việt chụp tài liệu."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép chọn ảnh tài liệu.",
+          "cameraPermission": "Cho phép chụp tài liệu.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Cho phép Scan Việt chụp tài liệu.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "autolinking": {
+      "nativeModulesDir": "./modules"
+    },
+    "icon": "./assets/icon.png"
+  }
+}
