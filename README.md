@@ -1,4 +1,4 @@
-# CAMSCAN 0.6.1 — mã nguồn thử nghiệm
+# CAMSCAN 0.6.2 — mã nguồn thử nghiệm
 
 Ứng dụng scan ảnh tài liệu offline, tiếng Việt, React Native/Expo SDK 54.
 Đây là bản phát triển; Android có CI build, chưa nghiệm thu đầy đủ trên điện thoại. Không phải bản phát hành chính thức.
@@ -107,3 +107,6 @@ Sửa rò rỉ RAM và chạm kéo trong trình đọc PDF offline, kẹp cận 
 
 ## 0.6.1 — Làm nét mạnh bằng OpenCV cho ảnh gửi / nhập
 Thay bộ làm nét 1-pixel cũ bằng pipeline **OpenCV 4.10.0** (`Enhance.kt`): khử nhiễu JPEG giữ cạnh (`bilateralFilter`), tách nền chiếu sáng cục bộ (Background Division + Magic Color), tăng tương phản cục bộ `CLAHE` (Lab), Unsharp Mask đa bán kính tỉ lệ theo độ phân giải ảnh (đến 100%) và ngưỡng thích nghi cục bộ (`adaptiveThreshold`) cho Trắng đen. Sửa thanh lọc nhanh khi nhập ảnh để áp dụng đầy đủ preset làm nét + tách nền, bổ sung nút **Làm nét mạnh (ảnh gửi/mờ)**.
+
+## 0.6.2 — Gửi nhanh tệp / ảnh / PDF sang PC (1 chạm)
+Bổ sung nút **Gửi nhanh tệp sang PC** ngay trang chủ, khung **Gửi nhanh từ điện thoại sang PC** trong mục *Kết nối PC* (chọn nhiều tệp bất kỳ trên máy qua Android SAF `ACTION_OPEN_DOCUMENT`, chọn nhiều ảnh từ thư viện, hoặc bấm **Gửi PDF** 1 chạm cho tài liệu CAMSCAN), cùng nút **Gửi PC** trong màn hình xem tài liệu và thanh chọn nhiều tài liệu. Hỗ trợ tải lên trực tiếp từ `content://` có kiểm tra giới hạn 250 MB và xác minh SHA-256.

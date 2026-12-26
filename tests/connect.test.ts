@@ -4,7 +4,9 @@ import {
   isImageFile,
   isPdfFile,
   isPrivateLanIpv4,
+  mimeForFilename,
   parsePairQr,
+  pickDisplayName,
   sanitizeReceivedFilename,
   validPin,
   validPort,
@@ -56,4 +58,14 @@ test('sanitizeReceivedFilename prevents path traversal and preserves Vietnamese 
   assert.equal(sanitizeReceivedFilename('...'), 'tai-lieu-pc.bin');
   assert.equal(isPdfFile('Hợp đồng.PDF'), true);
   assert.equal(isImageFile('anh-scan.jpg'), true);
+});
+
+test('pickDisplayName resolves display name, URI tail, or safe fallback and maps office/archive MIME types', () => {
+  assert.equal(pickDisplayName('Báo giá tháng 12.xlsx', 'content://com.android.providers/doc/42', 0), 'Báo giá tháng 12.xlsx');
+  assert.equal(pickDisplayName('', 'file:///storage/emulated/0/Download/Hop%20dong.pdf', 0), 'Hop dong.pdf');
+  assert.equal(pickDisplayName(null, 'content://media/external/images/media/12345', 2, 'jpg'), 'tep-gui-3.jpg');
+  assert.equal(mimeForFilename('baocao.xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  assert.equal(mimeForFilename('slide.pptx'), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+  assert.equal(mimeForFilename('tailieu.zip'), 'application/zip');
+  assert.equal(mimeForFilename('anh.webp'), 'image/webp');
 });

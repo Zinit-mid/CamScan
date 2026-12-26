@@ -2,21 +2,28 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Alert, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {CameraView, useCameraPermissions} from 'expo-camera';
+import * as Picker from 'expo-image-picker';
 import {ActivityIndicator, Button, IconButton} from 'react-native-paper';
+import type {Doc} from './model';
 import {
   DEFAULT_CONNECT_PORT,
   isImageFile,
   isPdfFile,
   parsePairQr,
+  pickDisplayName,
   type OutboxItem,
   type PairedPc,
+  type PickedFile,
+  type SentHistoryItem,
 } from './connectModel';
 import {
   downloadOutboxItem,
   fetchPcOutbox,
   pairWithPc,
+  pickDeviceFiles,
   pingPc,
   savePairedPc,
+  uploadBatchToPc,
 } from './connectClient';
 
 type Colors = {
@@ -34,7 +41,11 @@ type Props = {
   visible: boolean;
   colors: Colors;
   pairedPc: PairedPc | null;
+  docs: Doc[];
+  recentSent: SentHistoryItem[];
   onPairedChange: (pc: PairedPc | null) => void;
+  onSentItems: (items: SentHistoryItem[]) => void;
+  onSendDoc: (doc: Doc, onProgress: (msg: string) => void) => Promise<SentHistoryItem>;
   onReceiveImage: (uri: string, name: string) => Promise<void>;
   onReceivePdf: (uri: string, name: string) => Promise<void>;
   onReceiveOther: (uri: string, name: string) => Promise<void>;
@@ -49,7 +60,11 @@ export default function ConnectModal({
   visible,
   colors: c,
   pairedPc,
+  docs,
+  recentSent,
   onPairedChange,
+  onSentItems,
+  onSendDoc,
   onReceiveImage,
   onReceivePdf,
   onReceiveOther,
@@ -59,6 +74,7 @@ export default function ConnectModal({
   const [port, setPort] = useState(String(pairedPc?.port ?? DEFAULT_CONNECT_PORT));
   const [pin, setPin] = useState('');
   const [scanningQr, setScanningQr] = useState(false);
+  const [showAllDocs, setShowAllDocs] = useState(false);
   const [busy, setBusy] = useState('');
   const [status, setStatus] = useState('');
   const [outbox, setOutbox] = useState<OutboxItem[]>([]);
@@ -82,7 +98,7 @@ export default function ConnectModal({
       await pingPc(pc);
       const items = await fetchPcOutbox(pc);
       setOutbox(items);
-      setStatus(items.length ? `Đã kết nối · ${items.length} tệp chờ tải từ PC` : 'Đã kết nối · Chưa có tệp nào PC gửi sang.');
+      setStatus(items.length ? `Đã kết nối · ${items.length} tệp chờ tải từ PC` : 'Đã kết nối · Sẵn sàng gửi & nhận tệp.');
     } catch (e) {
       setStatus(errMsg(e));
     } finally {
@@ -95,6 +111,7 @@ export default function ConnectModal({
       void refreshOutbox(pairedPc);
     } else if (!visible) {
       setScanningQr(false);
+      setShowAllDocs(false);
       qrLock.current = false;
     }
   }, [visible, pairedPc?.ip, pairedPc?.port, pairedPc?.token]);
@@ -140,6 +157,89 @@ export default function ConnectModal({
     void doPair(parsed.ip, parsed.port, parsed.pin);
   };
 
+  const sendPickedBatch = async (files: PickedFile[]) => {
+    if (!pairedPc || !files.length) return;
+    setBusy(`Đang gửi ${files.length} tệp sang ${pairedPc.pcName}…`);
+    try {
+      const {sent, failed} = await uploadBatchToPc(pairedPc, files, (idx, total, name) => {
+        setBusy(`Đang gửi (${idx}/${total}): ${name}`);
+      });
+      if (sent.length) {
+        onSentItems(sent);
+        setStatus(`Đã gửi ${sent.length} tệp sang ${pairedPc.pcName} (đã xác minh SHA-256).`);
+      }
+      if (sent.length && !failed.length) {
+        Alert.alert(
+          'Đã gửi sang ' + pairedPc.pcName,
+          `Đã truyền ${sent.length} tệp thành công:\n` + sent.map(s => '• ' + s.name).join('\n')
+        );
+      } else if (sent.length && failed.length) {
+        Alert.alert(
+          'Gửi xong một phần',
+          `Thành công: ${sent.length} tệp.\nThất bại (${failed.length}):\n` +
+            failed.map(f => `• ${f.name}: ${f.error}`).join('\n')
+        );
+      } else if (failed.length) {
+        Alert.alert('Gửi tệp thất bại', failed.map(f => `• ${f.name}: ${f.error}`).join('\n'));
+      }
+    } catch (e) {
+      Alert.alert('Không gửi được tệp', errMsg(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const pickAndSendFiles = async () => {
+    if (!pairedPc) return;
+    try {
+      const files = await pickDeviceFiles();
+      if (!files.length) return;
+      await sendPickedBatch(files);
+    } catch (e) {
+      Alert.alert('Không chọn được tệp', errMsg(e));
+    }
+  };
+
+  const pickAndSendPhotos = async () => {
+    if (!pairedPc) return;
+    try {
+      const perm = await Picker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Cần quyền thư viện ảnh', 'Hãy cấp quyền truy cập ảnh để chọn ảnh gửi sang PC.');
+        return;
+      }
+      const res = await Picker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        quality: 1,
+      });
+      if (res.canceled || !res.assets.length) return;
+      const files: PickedFile[] = res.assets.map((asset, i) => ({
+        uri: asset.uri,
+        name: pickDisplayName(asset.fileName, asset.uri, i, 'jpg'),
+        size: asset.fileSize ?? 0,
+        mime: asset.mimeType ?? 'image/jpeg',
+      }));
+      await sendPickedBatch(files);
+    } catch (e) {
+      Alert.alert('Không chọn được ảnh', errMsg(e));
+    }
+  };
+
+  const sendSingleDoc = async (doc: Doc) => {
+    if (!pairedPc) return;
+    setBusy('Đang xuất PDF: ' + doc.name);
+    try {
+      const item = await onSendDoc(doc, msg => setBusy(msg));
+      setStatus(`Đã gửi "${item.name}" sang ${pairedPc.pcName}.`);
+      Alert.alert('Đã gửi sang ' + pairedPc.pcName, `Đã truyền tệp PDF "${item.name}" (đã xác minh SHA-256).`);
+    } catch (e) {
+      Alert.alert('Không gửi được tài liệu', errMsg(e));
+    } finally {
+      setBusy('');
+    }
+  };
+
   const downloadItem = async (item: OutboxItem) => {
     if (!pairedPc) return;
     setBusy('Đang tải ' + item.name + '…');
@@ -177,6 +277,9 @@ export default function ConnectModal({
     ]);
   };
 
+  const sendableDocs = docs.filter(d => d.pages.length > 0);
+  const shownDocs = showAllDocs ? sendableDocs : sendableDocs.slice(0, 4);
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={() => !busy && onClose()}>
       <SafeAreaView style={{flex: 1, backgroundColor: c.bg}}>
@@ -187,7 +290,7 @@ export default function ConnectModal({
           </View>
 
           <Text style={{color: c.muted, fontSize: 14, lineHeight: 20}}>
-            Truyền tệp trực tiếp trong cùng mạng Wi-Fi / LAN hoặc điểm phát sóng (Hotspot). Không cần Internet, không gửi lên đám mây.
+            Truyền tệp trực tiếp 2 chiều trong cùng mạng Wi-Fi / LAN hoặc điểm phát sóng (Hotspot). Không cần Internet, không gửi lên đám mây.
           </Text>
 
           {Platform.OS !== 'android' ? (
@@ -218,11 +321,113 @@ export default function ConnectModal({
                     disabled={!!busy}
                     onPress={() => void refreshOutbox(pairedPc)}
                   >
-                    Làm mới hộp thư từ PC
+                    Làm mới kết nối & hộp thư PC
                   </Button>
-                  <Text style={{color: c.muted, fontSize: 12}}>
-                    Mẹo: Mở bất kỳ tài liệu nào → bấm Xuất tệp → Tạo tệp → chọn "Gửi sang PC" để chuyển PDF/ảnh sang máy tính.
+                </View>
+              )}
+
+              {pairedPc && (
+                <View style={{...card, gap: 12}}>
+                  <Text style={{color: c.ink, fontSize: 18, fontWeight: '800'}}>
+                    Gửi nhanh từ điện thoại sang PC
                   </Text>
+                  <Text style={{color: c.muted, fontSize: 13}}>
+                    Chọn 1 hoặc nhiều tệp bất kỳ trên máy (PDF, Word, Excel, ảnh, ZIP…) để gửi thẳng vào thư mục nhận trên {pairedPc.pcName}.
+                  </Text>
+                  <Button
+                    mode="contained"
+                    icon="file-upload-outline"
+                    buttonColor={c.primary}
+                    textColor={c.on}
+                    disabled={!!busy}
+                    contentStyle={{minHeight: 46}}
+                    onPress={() => void pickAndSendFiles()}
+                  >
+                    Chọn tệp trên máy gửi sang PC
+                  </Button>
+                  <Button
+                    mode="contained-tonal"
+                    icon="image-multiple-outline"
+                    disabled={!!busy}
+                    contentStyle={{minHeight: 44}}
+                    onPress={() => void pickAndSendPhotos()}
+                  >
+                    Chọn ảnh từ thư viện gửi sang PC
+                  </Button>
+
+                  {sendableDocs.length > 0 && (
+                    <View style={{gap: 8, marginTop: 4}}>
+                      <Text style={{color: c.ink, fontSize: 15, fontWeight: '700'}}>
+                        Gửi nhanh tài liệu đã scan (PDF)
+                      </Text>
+                      {shownDocs.map(doc => (
+                        <View
+                          key={doc.id}
+                          style={{
+                            padding: 10,
+                            borderRadius: 12,
+                            backgroundColor: c.soft,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 10,
+                          }}
+                        >
+                          <View style={{flex: 1}}>
+                            <Text style={{color: c.ink, fontWeight: '700'}} numberOfLines={1}>
+                              {doc.name}
+                            </Text>
+                            <Text style={{color: c.muted, fontSize: 12}}>
+                              {doc.pages.length} trang · tự xuất PDF A4
+                            </Text>
+                          </View>
+                          <Button
+                            mode="contained"
+                            compact
+                            icon="send"
+                            buttonColor={c.primary}
+                            textColor={c.on}
+                            disabled={!!busy}
+                            onPress={() => void sendSingleDoc(doc)}
+                          >
+                            Gửi PDF
+                          </Button>
+                        </View>
+                      ))}
+                      {sendableDocs.length > 4 && (
+                        <Button mode="text" compact onPress={() => setShowAllDocs(v => !v)}>
+                          {showAllDocs ? 'Thu gọn' : `Xem thêm ${sendableDocs.length - 4} tài liệu`}
+                        </Button>
+                      )}
+                    </View>
+                  )}
+
+                  {recentSent.length > 0 && (
+                    <View style={{gap: 6, marginTop: 4}}>
+                      <Text style={{color: c.ink, fontSize: 14, fontWeight: '700'}}>
+                        Đã gửi sang PC gần đây ({recentSent.length})
+                      </Text>
+                      {recentSent.slice(0, 6).map(item => (
+                        <View
+                          key={item.id}
+                          style={{
+                            paddingVertical: 8,
+                            paddingHorizontal: 10,
+                            borderRadius: 10,
+                            backgroundColor: c.bg,
+                            borderWidth: 1,
+                            borderColor: c.line,
+                          }}
+                        >
+                          <Text style={{color: c.ink, fontWeight: '600', fontSize: 13}} numberOfLines={1}>
+                            {item.name}
+                          </Text>
+                          <Text style={{color: c.muted, fontSize: 12}}>
+                            {formatBytes(item.size)} · Đã xác minh SHA-256
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
                 </View>
               )}
 

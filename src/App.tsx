@@ -3,11 +3,11 @@ import {ActivityIndicator,Alert,BackHandler,FlatList,Modal,PanResponder,Platform
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
 import {PaperProvider,MD3LightTheme,MD3DarkTheme,Button,IconButton,Searchbar,ProgressBar,Checkbox} from 'react-native-paper';
-import {exportStem,copyTone,looks,scanLook,type Look} from './model';
+import {exportStem,copyTone,id as makeId,looks,scanLook,type Look} from './model';
 import BatchCamera,{type CaptureMode} from './BatchCamera';
 import ConnectModal from './ConnectModal';
-import {getPairedPc,uploadFileToPc} from './connectClient';
-import type {PairedPc} from './connectModel';
+import {getPairedPc,pickDeviceFiles,uploadBatchToPc,uploadFileToPc} from './connectClient';
+import type {PairedPc,SentHistoryItem} from './connectModel';
 import {APP_VERSION,checkUpdate,downloadAndInstall} from './updater';
 import type {UpdateAsset} from './updateModel';
 import * as Picker from 'expo-image-picker';
@@ -53,6 +53,8 @@ function AppContent(){
  const [settings,setSettings]=useState(false);
  const [connectOpen,setConnectOpen]=useState(false);
  const [pairedPc,setPairedPc]=useState<PairedPc|null>(()=>getPairedPc());
+ const [recentSent,setRecentSent]=useState<SentHistoryItem[]>([]);
+ const recordSent=(items:SentHistoryItem[])=>{if(!items.length)return;setRecentSent(old=>[...items,...old].slice(0,30))};
  const [space,setSpace]=useState({bytes:0,free:0});
  const [folderDialog,setFolderDialog]=useState(false);
  const [newFolder,setNewFolder]=useState('');
@@ -255,17 +257,87 @@ function AppContent(){
      await store.copyToUri(uri,out);}
    Alert.alert('Đã lưu','Đã lưu '+exports.length+' tệp vào thư mục đã chọn.');
  })};
+ const sendDocAsPdfToPc=async(doc:Doc,onProgress:(msg:string)=>void):Promise<SentHistoryItem>=>{
+  if(!pairedPc)throw Error('Chưa ghép nối với máy tính.');
+  const safeDoc={...doc,name:exportStem(doc.name)||'tai-lieu-camscan'};
+  const [pdfUri]=await store.exportDoc(safeDoc,'pdf','A4','high',i=>onProgress('Đang xuất PDF ('+i+'/'+safeDoc.pages.length+')…'));
+  try{
+   const name=decodeURIComponent(pdfUri.split('/').pop()??(safeDoc.name+'.pdf'));
+   onProgress('Đang gửi sang '+pairedPc.pcName+': '+name);
+   const res=await uploadFileToPc(pairedPc,pdfUri,name,'application/pdf');
+   const item:SentHistoryItem={id:makeId(),name:res.savedName,size:res.size,sha256:res.sha256,sentAt:Date.now()};
+   recordSent([item]);
+   return item;
+  }finally{
+   await FS.deleteAsync(pdfUri,{idempotent:true}).catch(()=>{});
+  }
+ };
+ const quickSendFilesToPc=async()=>{
+  if(!pairedPc){setConnectOpen(true);return}
+  await run('',async()=>{
+   const picked=await pickDeviceFiles();
+   if(!picked.length)return;
+   setBusy('Đang gửi '+picked.length+' tệp sang '+pairedPc.pcName+'…');
+   const {sent,failed}=await uploadBatchToPc(pairedPc,picked,(i,total,name)=>setBusy('Đang gửi ('+i+'/'+total+'): '+name));
+   if(sent.length)recordSent(sent);
+   if(sent.length&&!failed.length){
+    Alert.alert('Đã gửi sang '+pairedPc.pcName,'Đã truyền '+sent.length+' tệp (đã xác minh SHA-256):\n'+sent.map(s=>'• '+s.name).join('\n'));
+   }else if(sent.length&&failed.length){
+    Alert.alert('Gửi xong một phần','Thành công: '+sent.length+' tệp.\nThất bại ('+failed.length+'):\n'+failed.map(f=>'• '+f.name+': '+f.error).join('\n'));
+   }else if(failed.length){
+    Alert.alert('Gửi tệp thất bại',failed.map(f=>'• '+f.name+': '+f.error).join('\n'));
+   }
+  });
+ };
+ const quickSendCurrentDocToPc=async()=>{
+  if(!d||!d.pages.length)return;
+  flushName();
+  if(!pairedPc){setConnectOpen(true);return}
+  const snap={...d,name:docName||d.name};
+  await run('Đang xuất & gửi sang PC…',async()=>{
+   const item=await sendDocAsPdfToPc(snap,msg=>setBusy(msg));
+   Alert.alert('Đã gửi sang '+pairedPc.pcName,'Đã truyền PDF "'+item.name+'" (đã xác minh SHA-256).');
+  });
+ };
+ const sendSelectedDocsToPc=async()=>{
+  if(!selected.length)return;
+  if(!pairedPc){setConnectOpen(true);return}
+  const targets=selected.filter(doc=>doc.pages.length>0);
+  if(!targets.length){Alert.alert('Chưa có trang','Các tài liệu đã chọn chưa có trang nào để gửi.');return}
+  await run('Đang gửi '+targets.length+' tài liệu sang PC…',async()=>{
+   const sent:string[]=[];
+   const failed:string[]=[];
+   for(let i=0;i<targets.length;i++){
+    const doc=targets[i];
+    try{
+     const item=await sendDocAsPdfToPc(doc,msg=>setBusy('('+String(i+1)+'/'+targets.length+') '+msg));
+     sent.push(item.name);
+    }catch(e){
+     failed.push(doc.name+': '+err(e));
+    }
+   }
+   select([]);
+   if(sent.length&&!failed.length){
+    Alert.alert('Đã gửi sang '+pairedPc.pcName,'Đã truyền '+sent.length+' tài liệu PDF (đã xác minh SHA-256):\n'+sent.map(s=>'• '+s).join('\n'));
+   }else if(sent.length&&failed.length){
+    Alert.alert('Gửi xong một phần','Thành công: '+sent.length+' tệp.\nLỗi:\n'+failed.join('\n'));
+   }else if(failed.length){
+    Alert.alert('Gửi thất bại',failed.join('\n'));
+   }
+  });
+ };
  const sendExportsToPc=async()=>{
   if(!pairedPc){setExportOpen(false);setConnectOpen(true);return}
   await run('Đang gửi sang PC…',async()=>{
-   const sent:string[]=[];
+   const sent:SentHistoryItem[]=[];
    for(const [i,uri] of exports.entries()){
     const name=decodeURIComponent(uri.split('/').pop()??'scan');
     setBusy('Đang gửi sang PC ('+(i+1)+'/'+exports.length+'): '+name);
     const res=await uploadFileToPc(pairedPc,uri,name);
-    sent.push(res.savedName);
+    sent.push({id:makeId(),name:res.savedName,size:res.size,sha256:res.sha256,sentAt:Date.now()});
    }
-   Alert.alert('Đã gửi sang '+pairedPc.pcName,'Đã truyền '+sent.length+' tệp (đã xác minh SHA-256):\n'+sent.join('\n'));
+   recordSent(sent);
+   Alert.alert('Đã gửi sang '+pairedPc.pcName,'Đã truyền '+sent.length+' tệp (đã xác minh SHA-256):\n'+sent.map(s=>s.name).join('\n'));
   });
  };
  const btn=(label:string,onPress:()=>void,primary=false,small=false,disabled=false)=><Button mode={primary?'contained':'contained-tonal'} buttonColor={primary?c.primary:c.soft} textColor={primary?c.on:c.ink} compact={small} disabled={disabled} onPress={onPress} style={{borderRadius:12}} contentStyle={{minHeight:44}} labelStyle={{fontWeight:'700',fontSize:small?13:15}}>{label}</Button>;
@@ -280,11 +352,12 @@ function AppContent(){
  const photoRatio=p?(crop?p.sourceWidth/p.sourceHeight:p.width/p.height):1;
  const fitW=Math.max(1,Math.min(panel.w-40,(panel.h-40)*photoRatio)),fitH=fitW/photoRatio;
  const selectPage=(id:string)=>{setPageId(id);setEditing(null);setCrop(false)};
- const homeHeader=<View style={{gap:18,marginBottom:18}}>
+ const homeHeader=<View style={{gap:14,marginBottom:18}}>
    <View style={{flexDirection:'row',gap:10}}>
     {Platform.OS==='android'&&<Button style={{flex:1}} mode="contained-tonal" icon="file-pdf-box" onPress={()=>void run('',()=>store.viewPdf())}>Mở PDF</Button>}
-    <Button style={{flex:1}} mode={pairedPc?'contained':'contained-tonal'} icon="laptop" onPress={()=>setConnectOpen(true)}>{pairedPc?'PC: '+pairedPc.pcName:'Kết nối PC'}</Button>
+    <Button style={{flex:1}} mode="contained-tonal" icon="laptop" onPress={()=>setConnectOpen(true)}>{pairedPc?'PC: '+pairedPc.pcName:'Kết nối PC'}</Button>
    </View>
+   {Platform.OS==='android'&&<Button mode="contained" buttonColor={c.primary} textColor={c.on} icon="send" contentStyle={{minHeight:46}} style={{borderRadius:14}} labelStyle={{fontWeight:'800',fontSize:15}} onPress={()=>void quickSendFilesToPc()}>{pairedPc?'Gửi nhanh tệp sang '+pairedPc.pcName:'Gửi nhanh tệp sang PC'}</Button>}
    <Searchbar value={query} onChangeText={s=>{select([]);setQuery(s)}} placeholder="Tìm tài liệu của bạn" style={{backgroundColor:c.panel,borderWidth:1,borderColor:c.line,borderRadius:16}} inputStyle={{fontSize:15}}/>
    <View style={{backgroundColor:dark?'#183744':'#133a52',borderRadius:22,padding:20,gap:16}}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View style={{flex:1}}><Text style={{color:'#9ae5d6',fontSize:12,fontWeight:'700'}}>QUÉT TÀI LIỆU</Text><Text style={{color:'#fff',fontSize:24,fontWeight:'800',marginTop:4}}>Tạo bản scan</Text></View><IconButton icon="scanner" iconColor="#9ae5d6" size={36}/></View>
@@ -307,7 +380,7 @@ function AppContent(){
  return <PaperProvider theme={paperTheme}><SafeAreaView style={{flex:1,backgroundColor:c.bg}}>
   <View style={{paddingHorizontal:20,paddingTop:8,paddingBottom:12,...row,justifyContent:'space-between'}}>
    {d?<Button icon="arrow-left" onPress={done} textColor={c.ink}>Tài liệu</Button>:<View style={{flexDirection:'row',alignItems:'center',gap:11}}><Image source={require('../assets/icon.png')} style={{width:46,height:46,borderRadius:13}}/><View><Text style={{fontSize:22,color:c.ink,fontWeight:'900'}}>CAMSCAN</Text><Text style={{fontSize:12,color:c.muted}}>Tài liệu của tôi</Text></View></View>}
-   {d?<Button mode="contained" icon="file-pdf-box" onPress={()=>{flushName();setFilename(exportStem(docName||d.name));setFormat('pdf');setExports([]);setExportOpen(true)}} disabled={!d.pages.length}>Xuất tệp</Button>:<IconButton icon="cog-outline" iconColor={c.ink} mode="contained-tonal" onPress={()=>setSettings(true)} accessibilityLabel="Cài đặt"/>}
+   {d?<View style={{flexDirection:'row',alignItems:'center',gap:8}}>{Platform.OS==='android'&&<Button mode="contained-tonal" compact icon="send" onPress={()=>void quickSendCurrentDocToPc()} disabled={!d.pages.length}>Gửi PC</Button>}<Button mode="contained" compact icon="file-pdf-box" onPress={()=>{flushName();setFilename(exportStem(docName||d.name));setFormat('pdf');setExports([]);setExportOpen(true)}} disabled={!d.pages.length}>Xuất tệp</Button></View>:<IconButton icon="cog-outline" iconColor={c.ink} mode="contained-tonal" onPress={()=>setSettings(true)} accessibilityLabel="Cài đặt"/>}
   </View>
   {!d?<FlatList
     data={visibleDocs}
@@ -355,7 +428,7 @@ function AppContent(){
    <View style={{...row,justifyContent:'space-between'}}><Text style={{color:c.ink,fontWeight:'700'}}>Đã chọn {selected.length}/{visibleDocs.length}</Text>
     {selected.length<visibleDocs.length&&<Button compact onPress={()=>select(visibleDocs.map(x=>x.id))}>Chọn tất cả</Button>}
     <Button compact onPress={()=>select([])}>Bỏ chọn</Button></View>
-   <View style={row}><Button mode="contained" icon="folder-move" onPress={()=>{setDestination('');setMoveOpen(true)}}>Chuyển thư mục</Button>
+   <View style={row}>{Platform.OS==='android'&&<Button mode="contained" buttonColor={c.primary} textColor={c.on} icon="send" onPress={()=>void sendSelectedDocsToPc()}>Gửi PC</Button>}<Button mode="contained-tonal" icon="folder-move" onPress={()=>{setDestination('');setMoveOpen(true)}}>Chuyển thư mục</Button>
    <Button mode="contained" buttonColor="#b32636" textColor="#fff" icon="delete-outline" onPress={deleteSelected}>Xóa</Button></View>
   </View>}
   <Modal visible={moveOpen} transparent animationType="fade" onRequestClose={()=>setMoveOpen(false)}>
@@ -381,7 +454,11 @@ function AppContent(){
    visible={connectOpen}
    colors={c}
    pairedPc={pairedPc}
+   docs={docs}
+   recentSent={recentSent}
    onPairedChange={setPairedPc}
+   onSentItems={recordSent}
+   onSendDoc={sendDocAsPdfToPc}
    onReceiveImage={async(uri,name)=>{
     store.addFolder('Từ máy tính');setFolders(store.folders());
     const doc={...store.newDoc('Từ máy tính'),name:exportStem(name)||name};
