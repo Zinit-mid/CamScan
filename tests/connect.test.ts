@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  isImageFile,
+  isPdfFile,
+  isPrivateLanIpv4,
+  parsePairQr,
+  sanitizeReceivedFilename,
+  validPin,
+  validPort,
+} from '../src/connectModel.ts';
+
+test('private LAN IPv4 check accepts RFC1918 and loopback, rejects public IPs', () => {
+  assert.equal(isPrivateLanIpv4('192.168.1.25'), true);
+  assert.equal(isPrivateLanIpv4('10.0.0.5'), true);
+  assert.equal(isPrivateLanIpv4('172.16.0.1'), true);
+  assert.equal(isPrivateLanIpv4('172.31.255.254'), true);
+  assert.equal(isPrivateLanIpv4('127.0.0.1'), true);
+  assert.equal(isPrivateLanIpv4('172.32.0.1'), false);
+  assert.equal(isPrivateLanIpv4('8.8.8.8'), false);
+  assert.equal(isPrivateLanIpv4('192.168.1.999'), false);
+  assert.equal(isPrivateLanIpv4('example.com'), false);
+});
+
+test('parsePairQr validates app, version, private IP, port, and 6-digit PIN', () => {
+  const valid = parsePairQr(JSON.stringify({
+    app: 'camscan-connect',
+    v: 1,
+    ip: '192.168.1.42',
+    port: 53318,
+    name: 'MAY-VAN-PHONG',
+    pin: '123456',
+  }));
+  assert.deepEqual(valid, {
+    app: 'camscan-connect',
+    v: 1,
+    ip: '192.168.1.42',
+    port: 53318,
+    name: 'MAY-VAN-PHONG',
+    pin: '123456',
+  });
+
+  // Reject public IP, wrong version, bad PIN, bad port
+  assert.equal(parsePairQr(JSON.stringify({ app: 'camscan-connect', v: 1, ip: '1.1.1.1', port: 53318, pin: '123456' })), null);
+  assert.equal(parsePairQr(JSON.stringify({ app: 'camscan-connect', v: 2, ip: '192.168.1.2', port: 53318, pin: '123456' })), null);
+  assert.equal(parsePairQr(JSON.stringify({ app: 'camscan-connect', v: 1, ip: '192.168.1.2', port: 53318, pin: '1234' })), null);
+  assert.equal(parsePairQr(JSON.stringify({ app: 'camscan-connect', v: 1, ip: '192.168.1.2', port: 80, pin: '123456' })), null);
+  assert.equal(parsePairQr('not json'), null);
+  assert.equal(validPin('009988'), true);
+  assert.equal(validPort(53318), true);
+});
+
+test('sanitizeReceivedFilename prevents path traversal and preserves Vietnamese names', () => {
+  assert.equal(sanitizeReceivedFilename('../../Windows/System32/evil.pdf'), 'evil.pdf');
+  assert.equal(sanitizeReceivedFilename('..\\..\\secret\\Hợp đồng 2026.pdf'), 'Hợp đồng 2026.pdf');
+  assert.equal(sanitizeReceivedFilename('...'), 'tai-lieu-pc.bin');
+  assert.equal(isPdfFile('Hợp đồng.PDF'), true);
+  assert.equal(isImageFile('anh-scan.jpg'), true);
+});
