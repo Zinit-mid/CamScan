@@ -83,60 +83,70 @@ class ScanImageModule : Module() {
       result=out
       val canvas=Canvas(out); canvas.drawColor(Color.WHITE)
       val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-      val cm=ColorMatrix()
       val filter=o.optString("filter","original")
-      if (filter=="gray" || filter=="bw") cm.setSaturation(0f)
-      val base=when(filter){"color"->1.08;"clear"->1.18;"bw"->1.65;else->1.0}
-      val gain=(base*(1+o.optDouble("contrast",0.0))).coerceIn(0.3,3.0).toFloat()
-      val shift=(128*(1-gain)+255*o.optDouble("brightness",0.0)+if(filter=="clear") 18 else 0).toFloat()
-      cm.postConcat(ColorMatrix(floatArrayOf(gain,0f,0f,0f,shift,0f,gain,0f,0f,shift,0f,0f,gain,0f,shift,0f,0f,0f,1f,0f)))
-      paint.colorFilter=ColorMatrixColorFilter(cm)
+      val brightness=o.optDouble("brightness",0.0)
+      val contrast=o.optDouble("contrast",0.0)
+      val normalize=o.optBoolean("shadow",false)
+      val strength=o.optDouble("sharpness",0.0).coerceIn(0.0,1.0)
       canvas.drawBitmap(src,transform,paint)
       src.recycle()
-      // Local luminance threshold, and optional mild unsharp mask, one row at a time.
-      val normalize=o.optBoolean("shadow",false)
-      val bg=if(normalize){
-        val tiny=Bitmap.createScaledBitmap(out,90,120,true)
-        val map=IntArray(90*120)
-        for(y in 0 until 120)for(x in 0 until 90){
-          var peak=0
-          for(j in max(0,y-2)..min(119,y+2))for(i in max(0,x-2)..min(89,x+2)){
-            val p=tiny.getPixel(i,j)
-            peak=max(peak,(Color.red(p)*299+Color.green(p)*587+Color.blue(p)*114)/1000)
-          }
-          map[y*90+x]=peak
-        }
-        if(tiny!==out)tiny.recycle()
-        map
-      }else null
-      val strength=o.optDouble("sharpness",0.0).coerceIn(0.0,0.6)
-      if(filter=="bw" || strength>0 || o.optBoolean("shadow",false)) {
-        val row=IntArray(iw); val prev=IntArray(iw); val next=IntArray(iw); val dest=IntArray(iw)
-        out.getPixels(row,0,iw,0,0,iw,1); row.copyInto(prev)
-        for(y in 0 until ih){
-          out.getPixels(next,0,iw,0,min(y+1,ih-1),iw,1)
-          for(x in 0 until iw){
-            val c=row[x]
-            val light=if(bg==null)1.0 else {
-              val xx=(x*89.0/iw).coerceIn(0.0,88.9999);val yy=(y*119.0/ih).coerceIn(0.0,118.9999)
-              val ix=xx.toInt();val iy=yy.toInt();val idx=iy*90+ix
-              val dx=xx-ix;val dy=yy-iy
-              val level=(bg[idx]*(1-dx)+bg[idx+1]*dx)*(1-dy)+(bg[idx+90]*(1-dx)+bg[idx+91]*dx)*dy
-              (248.0/max(1.0,level)).coerceIn(1.0,1.65)
+      val enhanced=Enhance.apply(out,filter,brightness,contrast,strength,normalize)
+      if(!enhanced) {
+        // Fallback khi thiết bị không khởi tạo được OpenCV native
+        val cm=ColorMatrix()
+        if (filter=="gray" || filter=="bw") cm.setSaturation(0f)
+        val base=when(filter){"color"->1.08;"clear"->1.18;"bw"->1.65;else->1.0}
+        val gain=(base*(1+contrast)).coerceIn(0.3,3.0).toFloat()
+        val shift=(128*(1-gain)+255*brightness+if(filter=="clear") 18 else 0).toFloat()
+        cm.postConcat(ColorMatrix(floatArrayOf(gain,0f,0f,0f,shift,0f,gain,0f,0f,shift,0f,0f,gain,0f,shift,0f,0f,0f,1f,0f)))
+        val fallbackBmp=Bitmap.createBitmap(iw,ih,Bitmap.Config.ARGB_8888)
+        val fbCanvas=Canvas(fallbackBmp)
+        val fbPaint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{colorFilter=ColorMatrixColorFilter(cm)}
+        fbCanvas.drawBitmap(out,0f,0f,fbPaint)
+        out.recycle()
+        out=fallbackBmp; result=out
+        val bg=if(normalize){
+          val tiny=Bitmap.createScaledBitmap(out,90,120,true)
+          val map=IntArray(90*120)
+          for(y in 0 until 120)for(x in 0 until 90){
+            var peak=0
+            for(j in max(0,y-2)..min(119,y+2))for(i in max(0,x-2)..min(89,x+2)){
+              val p=tiny.getPixel(i,j)
+              peak=max(peak,(Color.red(p)*299+Color.green(p)*587+Color.blue(p)*114)/1000)
             }
-            fun chan(shiftBits:Int):Int {
-              val v=(c shr shiftBits) and 255
-              val l=(row[max(0,x-1)] shr shiftBits) and 255
-              val r=(row[min(iw-1,x+1)] shr shiftBits) and 255
-              val a=(prev[x] shr shiftBits) and 255; val b=(next[x] shr shiftBits) and 255
-              var u=(v+strength*1.45*(v-(l+r+a+b)/4.0)).roundToInt().coerceIn(0,255)
-              if(normalize) u=(u*light).roundToInt().coerceIn(0,255)
-              return u
-            }
-            val r=chan(16); val g=chan(8); val b=chan(0)
-            dest[x]=if(filter=="bw") { if((r*299+g*587+b*114)/1000>=170) Color.WHITE else Color.BLACK } else Color.rgb(r,g,b)
+            map[y*90+x]=peak
           }
-          out.setPixels(dest,0,iw,0,y,iw,1); row.copyInto(prev); next.copyInto(row)
+          if(tiny!==out)tiny.recycle()
+          map
+        }else null
+        if(filter=="bw" || strength>0 || normalize) {
+          val row=IntArray(iw); val prev=IntArray(iw); val next=IntArray(iw); val dest=IntArray(iw)
+          out.getPixels(row,0,iw,0,0,iw,1); row.copyInto(prev)
+          for(y in 0 until ih){
+            out.getPixels(next,0,iw,0,min(y+1,ih-1),iw,1)
+            for(x in 0 until iw){
+              val c=row[x]
+              val light=if(bg==null)1.0 else {
+                val xx=(x*89.0/iw).coerceIn(0.0,88.9999);val yy=(y*119.0/ih).coerceIn(0.0,118.9999)
+                val ix=xx.toInt();val iy=yy.toInt();val idx=iy*90+ix
+                val dx=xx-ix;val dy=yy-iy
+                val level=(bg[idx]*(1-dx)+bg[idx+1]*dx)*(1-dy)+(bg[idx+90]*(1-dx)+bg[idx+91]*dx)*dy
+                (248.0/max(1.0,level)).coerceIn(1.0,1.65)
+              }
+              fun chan(shiftBits:Int):Int {
+                val v=(c shr shiftBits) and 255
+                val l=(row[max(0,x-1)] shr shiftBits) and 255
+                val r=(row[min(iw-1,x+1)] shr shiftBits) and 255
+                val a=(prev[x] shr shiftBits) and 255; val b=(next[x] shr shiftBits) and 255
+                var u=(v+strength*1.85*(v-(l+r+a+b)/4.0)).roundToInt().coerceIn(0,255)
+                if(normalize) u=(u*light).roundToInt().coerceIn(0,255)
+                return u
+              }
+              val r=chan(16); val g=chan(8); val b=chan(0)
+              dest[x]=if(filter=="bw") { if((r*299+g*587+b*114)/1000>=170) Color.WHITE else Color.BLACK } else Color.rgb(r,g,b)
+            }
+            out.setPixels(dest,0,iw,0,y,iw,1); row.copyInto(prev); next.copyInto(row)
+          }
         }
       }
       val rotation=((o.optInt("rotation",0)%360)+360)%360

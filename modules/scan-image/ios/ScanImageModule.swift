@@ -26,7 +26,11 @@ public class ScanImageModule: Module {
     let base:Double = filter=="color" ? 1.08 : filter=="clear" ? 1.18 : filter=="bw" ? 1.65 : 1
     img=img.applyingFilter("CIColorControls",parameters:[kCIInputSaturationKey:filter=="gray" || filter=="bw" ? 0:1,kCIInputContrastKey:max(0.3,base*(1+(o["contrast"] as? Double ?? 0))),kCIInputBrightnessKey:(o["brightness"] as? Double ?? 0)+(filter=="clear" ? 0.07:0)])
     if o["shadow"] as? Bool == true { img=img.applyingFilter("CIGammaAdjust",parameters:["inputPower":0.72]) }
-    if let strength=o["sharpness"] as? Double,strength>0 { img=img.applyingFilter("CISharpenLuminance",parameters:[kCIInputSharpnessKey:strength]) }
+    if let strength=o["sharpness"] as? Double,strength>0 {
+      let radius=max(2.0,Double(max(img.extent.width,img.extent.height))/600.0)
+      img=img.applyingFilter("CIUnsharpMask",parameters:[kCIInputRadiusKey:radius,kCIInputIntensityKey:min(1.0,strength)*1.2])
+      img=img.applyingFilter("CISharpenLuminance",parameters:[kCIInputSharpnessKey:min(1.0,strength)*0.7])
+    }
     if filter=="bw" {
       let kernel=CIColorKernel(source:"kernel vec4 threshold(__sample s) { float l=dot(s.rgb,vec3(0.299,0.587,0.114)); return vec4(vec3(step(0.667,l)),1.0); }")
       if let bw=kernel?.apply(extent:img.extent,arguments:[img]) { img=bw }

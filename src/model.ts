@@ -31,13 +31,18 @@ export function appendCapturedPage(doc:Doc,created:Page,replace?:Page):{doc:Doc;
 }
 export function shouldFinishCapture(mode:'single'|'batch'):boolean{return mode==='single'}
 
-export type Look=Filter|'auto'|'writing';
-export const looks:Record<Look,string>={auto:'Tự động',clear:'Rõ chữ',writing:'Viết tay',color:'Màu',gray:'Xám',bw:'Trắng đen',original:'Ảnh gốc'};
+export type Look=Filter|'auto'|'writing'|'sharp';
+export const looks:Record<Look,string>={auto:'Tự động',sharp:'Làm nét mạnh',clear:'Rõ chữ',writing:'Viết tay',color:'Màu',gray:'Xám',bw:'Trắng đen',original:'Ảnh gốc'};
 export function scanLook(edit:Edit,look:Look,mean=180):Edit{
  const base={...defaultEdit(),rotation:edit.rotation,corners:[...edit.corners]};
- if(look==='auto')return {...base,filter:'color',brightness:mean<140?.06:0,sharpness:.46,shadow:mean<195};
- if(look==='writing')return {...base,contrast:.04,sharpness:.26};
- return {...base,filter:look,shadow:look==='clear',sharpness:look==='clear'?.55:look==='color'?.35:0};
+ if(look==='sharp')return {...base,filter:'clear',contrast:.08,sharpness:.9,shadow:true};
+ if(look==='auto')return {...base,filter:'color',brightness:mean<140?.06:0,contrast:.04,sharpness:.55,shadow:mean<195};
+ if(look==='writing')return {...base,contrast:.04,sharpness:.42};
+ if(look==='clear')return {...base,filter:'clear',contrast:.05,sharpness:.72,shadow:true};
+ if(look==='color')return {...base,filter:'color',contrast:.05,sharpness:.45,shadow:true};
+ if(look==='gray')return {...base,filter:'gray',contrast:.06,sharpness:.55,shadow:true};
+ if(look==='bw')return {...base,filter:'bw',contrast:.1,sharpness:.65,shadow:true};
+ return {...base,filter:'original'};
 }
 export function copyTone(target:Edit,source:Edit):Edit{
  return {...source,rotation:target.rotation,corners:[...target.corners]};
