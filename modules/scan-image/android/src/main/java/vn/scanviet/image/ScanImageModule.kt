@@ -1,24 +1,98 @@
 package vn.scanviet.image
 
+import android.app.Activity
 import android.graphics.*
 import android.graphics.pdf.PdfDocument
 import android.media.ExifInterface
 import android.net.Uri
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PackageInfo
 import android.os.Build
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.security.MessageDigest
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 import kotlin.math.*
 
 class ScanImageModule : Module() {
+  private val reqPickFiles = 9417
+  private var pickPromise: Promise? = null
+
   private fun file(uri: String) = File(if(uri.startsWith("file:")) Uri.parse(uri).path!! else uri)
+
+  private fun describeContentUri(context: Context, uri: Uri): Map<String, Any> {
+    var name = ""
+    var size = 0L
+    runCatching {
+      context.contentResolver.query(
+        uri,
+        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+        null,
+        null,
+        null
+      )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+          val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+          if (nameIdx >= 0 && !cursor.isNull(nameIdx)) name = cursor.getString(nameIdx) ?: ""
+          val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+          if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) size = cursor.getLong(sizeIdx)
+        }
+      }
+    }
+    if (name.isBlank()) {
+      name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "tep-gui"
+    }
+    val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull() ?: ""
+    return mapOf("uri" to uri.toString(), "name" to name, "size" to size, "mime" to mime)
+  }
+
+  private fun uploadSource(
+    host: String,
+    port: Int,
+    token: String,
+    source: String,
+    fileName: String,
+    mime: String
+  ): Map<String, Any> {
+    if (!source.startsWith("content:")) {
+      return LanConnect.upload(host, port, token, file(source), fileName, mime)
+    }
+    val context = appContext.reactContext ?: error("Ứng dụng chưa sẵn sàng")
+    val uri = Uri.parse(source)
+    val dir = File(context.cacheDir, "lan-send-tmp").apply { mkdirs() }
+    val tmp = File(dir, "send-${UUID.randomUUID()}.bin")
+    val maxBytes = 250L * 1024L * 1024L
+    try {
+      val input = context.contentResolver.openInputStream(uri)
+        ?: error("Không đọc được tệp đã chọn từ thiết bị.")
+      var total = 0L
+      val buf = ByteArray(65536)
+      input.use { src ->
+        FileOutputStream(tmp).use { out ->
+          while (true) {
+            val n = src.read(buf)
+            if (n <= 0) break
+            total += n
+            require(total <= maxBytes) { "Tệp vượt quá giới hạn 250 MB." }
+            out.write(buf, 0, n)
+          }
+        }
+      }
+      require(total > 0L) { "Tệp rỗng hoặc không đọc được dữ liệu." }
+      return LanConnect.upload(host, port, token, tmp, fileName, mime)
+    } finally {
+      runCatching { tmp.delete() }
+    }
+  }
 
   private fun decode(uri: String, limit: Int): Bitmap {
     val path = file(uri).absolutePath
@@ -259,11 +333,58 @@ class ScanImageModule : Module() {
       jpegPdf(sources.map{file(it)},file(target),paper)
       Unit
     }
+    OnActivityResult { _, payload ->
+      if (payload.requestCode != reqPickFiles) return@OnActivityResult
+      val pending = pickPromise ?: return@OnActivityResult
+      pickPromise = null
+      val data = payload.data
+      if (payload.resultCode != Activity.RESULT_OK || data == null) {
+        pending.resolve(emptyList<Map<String, Any>>())
+        return@OnActivityResult
+      }
+      val context = appContext.reactContext
+      if (context == null) {
+        pending.reject("PICK_FILES", "Ứng dụng chưa sẵn sàng", null)
+        return@OnActivityResult
+      }
+      val uris = mutableListOf<Uri>()
+      val clip = data.clipData
+      if (clip != null) {
+        for (i in 0 until clip.itemCount) {
+          clip.getItemAt(i)?.uri?.let { uris.add(it) }
+        }
+      } else {
+        data.data?.let { uris.add(it) }
+      }
+      pending.resolve(uris.map { describeContentUri(context, it) })
+    }
+    AsyncFunction("pickFiles") { promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        promise.reject("PICK_FILES", "Ứng dụng chưa sẵn sàng", null)
+        return@AsyncFunction
+      }
+      pickPromise?.resolve(emptyList<Map<String, Any>>())
+      pickPromise = promise
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = "*/*"
+        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      try {
+        @Suppress("DEPRECATION")
+        activity.startActivityForResult(intent, reqPickFiles)
+      } catch (e: Exception) {
+        pickPromise = null
+        promise.reject("PICK_FILES", "Không mở được trình chọn tệp trên thiết bị.", e)
+      }
+    }.runOnQueue(expo.modules.kotlin.functions.Queues.MAIN)
     AsyncFunction("lanRequest") { host:String, port:Int, method:String, path:String, token:String, jsonBody:String ->
       LanConnect.request(host,port,method,path,token,jsonBody)
     }
     AsyncFunction("lanUpload") { host:String, port:Int, token:String, source:String, fileName:String, mime:String ->
-      LanConnect.upload(host,port,token,file(source),fileName,mime)
+      uploadSource(host,port,token,source,fileName,mime)
     }
     AsyncFunction("lanDownload") { host:String, port:Int, token:String, path:String, target:String, expectedSha256:String ->
       LanConnect.download(host,port,token,path,file(target),expectedSha256)

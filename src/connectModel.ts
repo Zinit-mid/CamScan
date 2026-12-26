@@ -28,6 +28,21 @@ export type OutboxItem = {
   createdAt: number;
 };
 
+export type PickedFile = {
+  uri: string;
+  name: string;
+  size: number;
+  mime?: string;
+};
+
+export type SentHistoryItem = {
+  id: string;
+  name: string;
+  size: number;
+  sha256: string;
+  sentAt: number;
+};
+
 export function isPrivateLanIpv4(ip: string): boolean {
   const trimmed = ip.trim();
   const parts = trimmed.split('.');
@@ -85,12 +100,36 @@ export function sanitizeReceivedFilename(name: string): string {
   return cleaned || 'tai-lieu-pc.bin';
 }
 
+export function pickDisplayName(name: string | null | undefined, uri: string, index: number, fallbackExt = 'bin'): string {
+  const trimmed = (name ?? '').trim();
+  if (trimmed) return sanitizeReceivedFilename(trimmed);
+  let tail = '';
+  try {
+    tail = decodeURIComponent(uri.split('?')[0].replace(/\\/g, '/').split('/').pop() ?? '').trim();
+  } catch {
+    tail = (uri.split('?')[0].replace(/\\/g, '/').split('/').pop() ?? '').trim();
+  }
+  if (tail && tail.includes('.')) return sanitizeReceivedFilename(tail);
+  const ext = fallbackExt.replace(/^\.+/, '') || 'bin';
+  return sanitizeReceivedFilename(`tep-gui-${index + 1}.${ext}`);
+}
+
 export function mimeForFilename(name: string): string {
   const lower = name.toLowerCase();
   if (lower.endsWith('.pdf')) return 'application/pdf';
   if (lower.endsWith('.png')) return 'image/png';
   if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.heic')) return 'image/heic';
   if (lower.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (lower.endsWith('.doc')) return 'application/msword';
+  if (lower.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (lower.endsWith('.xls')) return 'application/vnd.ms-excel';
+  if (lower.endsWith('.pptx')) return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  if (lower.endsWith('.ppt')) return 'application/vnd.ms-powerpoint';
+  if (lower.endsWith('.txt')) return 'text/plain';
+  if (lower.endsWith('.csv')) return 'text/csv';
+  if (lower.endsWith('.zip')) return 'application/zip';
   return 'application/octet-stream';
 }
 

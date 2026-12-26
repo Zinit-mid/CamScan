@@ -7,11 +7,14 @@ import {
   CONNECT_PROTOCOL_VERSION,
   isPrivateLanIpv4,
   mimeForFilename,
+  pickDisplayName,
   sanitizeReceivedFilename,
   validPin,
   validPort,
   type OutboxItem,
   type PairedPc,
+  type PickedFile,
+  type SentHistoryItem,
 } from './connectModel';
 
 const PAIRED_KEY = 'connect_paired_pc';
@@ -107,10 +110,27 @@ export async function pingPc(pc: PairedPc): Promise<{pcName: string; v: number}>
   return {pcName: parsed.pcName || pc.pcName, v: parsed.v ?? 1};
 }
 
-export async function uploadFileToPc(pc: PairedPc, fileUri: string, fileName: string): Promise<{savedName: string; size: number; sha256: string}> {
+export async function pickDeviceFiles(): Promise<PickedFile[]> {
+  ensureAndroid();
+  const picked = await ScanImage.pickFiles();
+  return picked.map((item, i) => ({
+    uri: item.uri,
+    name: pickDisplayName(item.name, item.uri, i),
+    size: item.size ?? 0,
+    mime: item.mime || undefined,
+  }));
+}
+
+export async function uploadFileToPc(
+  pc: PairedPc,
+  fileUri: string,
+  fileName: string,
+  explicitMime?: string
+): Promise<{savedName: string; size: number; sha256: string}> {
   ensureAndroid();
   const safeName = sanitizeReceivedFilename(fileName);
-  const mime = mimeForFilename(safeName);
+  const inferred = mimeForFilename(safeName);
+  const mime = inferred !== 'application/octet-stream' ? inferred : (explicitMime?.trim() || inferred);
   const res = await ScanImage.lanUpload(pc.ip, pc.port, pc.token, fileUri, safeName, mime);
   const parsed = parseJsonSafe<{savedName?: string; size?: number; sha256?: string; error?: string}>(res.body);
   if (res.status === 401) {
@@ -124,6 +144,33 @@ export async function uploadFileToPc(pc: PairedPc, fileUri: string, fileName: st
     size: parsed.size ?? res.size,
     sha256: parsed.sha256 ?? res.sha256,
   };
+}
+
+export async function uploadBatchToPc(
+  pc: PairedPc,
+  files: PickedFile[],
+  onProgress?: (index: number, total: number, name: string) => void
+): Promise<{sent: SentHistoryItem[]; failed: {name: string; error: string}[]}> {
+  const sent: SentHistoryItem[] = [];
+  const failed: {name: string; error: string}[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const name = pickDisplayName(f.name, f.uri, i);
+    onProgress?.(i + 1, files.length, name);
+    try {
+      const res = await uploadFileToPc(pc, f.uri, name, f.mime);
+      sent.push({
+        id: id(),
+        name: res.savedName,
+        size: res.size,
+        sha256: res.sha256,
+        sentAt: Date.now(),
+      });
+    } catch (e) {
+      failed.push({name, error: e instanceof Error ? e.message : String(e)});
+    }
+  }
+  return {sent, failed};
 }
 
 export async function fetchPcOutbox(pc: PairedPc): Promise<OutboxItem[]> {
