@@ -60,10 +60,41 @@ class ReaderActivity: Activity() {
   val scale=ScaleGestureDetector(this,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
    override fun onScale(d:ScaleGestureDetector):Boolean{zoom=(zoom*d.scaleFactor).coerceIn(1f,6f);update();return true}
   })
+  var activePointerId=MotionEvent.INVALID_POINTER_ID
   picture.setOnTouchListener{_,e->
    scale.onTouchEvent(e)
-   if(e.actionMasked==MotionEvent.ACTION_MOVE&&e.pointerCount==1){dx+=e.x-lastX;dy+=e.y-lastY;update()}
-   lastX=e.x;lastY=e.y;true
+   when(e.actionMasked){
+    MotionEvent.ACTION_DOWN->{
+     activePointerId=e.getPointerId(0)
+     lastX=e.x;lastY=e.y
+    }
+    MotionEvent.ACTION_POINTER_DOWN->{
+     activePointerId=MotionEvent.INVALID_POINTER_ID
+    }
+    MotionEvent.ACTION_MOVE->{
+     if(!scale.isInProgress && e.pointerCount==1){
+      val idx=e.findPointerIndex(activePointerId)
+      if(idx>=0){
+       val x=e.getX(idx);val y=e.getY(idx)
+       dx+=x-lastX;dy+=y-lastY
+       lastX=x;lastY=y
+       update()
+      }
+     }
+    }
+    MotionEvent.ACTION_POINTER_UP->{
+     val upIndex=e.actionIndex
+     val remaining=if(upIndex==0) 1 else 0
+     if(remaining<e.pointerCount){
+      activePointerId=e.getPointerId(remaining)
+      lastX=e.getX(remaining);lastY=e.getY(remaining)
+     }
+    }
+    MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{
+     activePointerId=MotionEvent.INVALID_POINTER_ID
+    }
+   }
+   true
   }
   picture.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->update()}
   page=state?.getInt("page")?:0
@@ -84,7 +115,10 @@ class ReaderActivity: Activity() {
    try{
     val fd=contentResolver.openFileDescriptor(uri,"r")?:error("PDF")
     val pdf=try{PdfRenderer(fd)}catch(e:Exception){fd.close();throw e}
-    renderer=pdf;val total=pdf.pageCount;require(total>0)
+    val prevRenderer=renderer
+    renderer=pdf
+    runCatching{prevRenderer?.close()}
+    val total=pdf.pageCount;require(total>0)
     runOnUiThread{if(!isDestroyed){count=total;show(page.coerceIn(0,count-1))}}
    }catch(e:Exception){errorMsg()}
   }
@@ -101,12 +135,21 @@ class ReaderActivity: Activity() {
     }
     runOnUiThread{
      if(!isDestroyed){
+      val old=bitmap
       page=index;bitmap=b;picture.setImageBitmap(b);zoom=1f;dx=0f;dy=0f;update()
+      if(old!=null && old!==b && !old.isRecycled) old.recycle()
       prev.isEnabled=index>0;next.isEnabled=index+1<count;banner.text="Trang "+(index+1)+" / "+count;busy=false
      }else b.recycle()
     }
    }catch(e:Exception){runOnUiThread{busy=false};errorMsg()}
   }
  }
- override fun onDestroy(){super.onDestroy();worker.execute{renderer?.close()};worker.shutdown()}
+ override fun onDestroy(){
+  super.onDestroy()
+  picture.setImageDrawable(null)
+  bitmap?.let{if(!it.isRecycled)it.recycle()}
+  bitmap=null
+  worker.execute{runCatching{renderer?.close()};renderer=null}
+  worker.shutdown()
+ }
 }

@@ -118,8 +118,9 @@ class ScanImageModule : Module() {
           for(x in 0 until iw){
             val c=row[x]
             val light=if(bg==null)1.0 else {
-              val xx=x*89.0/iw;val yy=y*119.0/ih;val idx=yy.toInt()*90+xx.toInt()
-              val dx=xx-xx.toInt();val dy=yy-yy.toInt()
+              val xx=(x*89.0/iw).coerceIn(0.0,88.9999);val yy=(y*119.0/ih).coerceIn(0.0,118.9999)
+              val ix=xx.toInt();val iy=yy.toInt();val idx=iy*90+ix
+              val dx=xx-ix;val dy=yy-iy
               val level=(bg[idx]*(1-dx)+bg[idx+1]*dx)*(1-dy)+(bg[idx+90]*(1-dx)+bg[idx+91]*dx)*dy
               (248.0/max(1.0,level)).coerceIn(1.0,1.65)
             }
@@ -247,6 +248,15 @@ class ScanImageModule : Module() {
       require(sources.isNotEmpty())
       jpegPdf(sources.map{file(it)},file(target),paper)
       Unit
+    }
+    AsyncFunction("lanRequest") { host:String, port:Int, method:String, path:String, token:String, jsonBody:String ->
+      LanConnect.request(host,port,method,path,token,jsonBody)
+    }
+    AsyncFunction("lanUpload") { host:String, port:Int, token:String, source:String, fileName:String, mime:String ->
+      LanConnect.upload(host,port,token,file(source),fileName,mime)
+    }
+    AsyncFunction("lanDownload") { host:String, port:Int, token:String, path:String, target:String, expectedSha256:String ->
+      LanConnect.download(host,port,token,path,file(target),expectedSha256)
     }
   }
 }

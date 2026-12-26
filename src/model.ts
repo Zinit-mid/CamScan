@@ -62,3 +62,23 @@ export function exportStem(value:string){
 export function toggleDoc(ids:string[],id:string):string[]{
  return ids.includes(id)?ids.filter(v=>v!==id):[...ids,id];
 }
+
+export function referencedPaths(docs:Doc[]):Set<string>{
+ const keep=new Set<string>();
+ const visit=(page:Page|undefined)=>{
+  let cur=page;
+  while(cur){
+   keep.add(cur.source);
+   keep.add(cur.sourcePreview);
+   keep.add(cur.preview);
+   cur=cur.previous;
+  }
+ };
+ for(const doc of docs)for(const page of doc.pages)visit(page);
+ return keep;
+}
+
+export function isOrphanPreview(relativePath:string,keep:Set<string>):boolean{
+ const name=relativePath.slice(relativePath.lastIndexOf('/')+1);
+ return /^preview-[a-z0-9-]+\.jpg$/i.test(name)&&!keep.has(relativePath);
+}

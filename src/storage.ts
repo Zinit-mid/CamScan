@@ -3,7 +3,7 @@ import * as FS from 'expo-file-system/legacy';
 import * as SQLite from 'expo-sqlite';
 import ScanImage from '../modules/scan-image';
 import {detectPaperCorners} from './paperDetection';
-import {exportStem,scanLook,type Look,defaultEdit,id,validCorners,presets,type Doc,type Page,type Edit} from './model';
+import {exportStem,isOrphanPreview,referencedPaths,scanLook,type Look,defaultEdit,id,validCorners,presets,type Doc,type Page,type Edit} from './model';
 const base=FS.documentDirectory+'scanviet/';
 const db=SQLite.openDatabaseSync('scanviet.db');
 db.execSync('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS folders(name TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);');
@@ -95,4 +95,32 @@ export function moveMany(items:Doc[],folder:string){
    saveDoc({...JSON.parse(current.data),folder});
   }
  });
+}
+
+export async function cleanupOrphans():Promise<number>{
+ const info=await FS.getInfoAsync(base);
+ if(!info.exists||!info.isDirectory)return 0;
+ const docs=listDocs();
+ const keep=referencedPaths(docs);
+ const activeDocIds=new Set(docs.map(d=>d.id));
+ let removed=0;
+ for(const docDir of await FS.readDirectoryAsync(base)){
+  if(!activeDocIds.has(docDir))continue;
+  const docUri=base+docDir+'/';
+  const docInfo=await FS.getInfoAsync(docUri);
+  if(!docInfo.exists||!docInfo.isDirectory)continue;
+  for(const pageDir of await FS.readDirectoryAsync(docUri)){
+   const pageUri=docUri+pageDir+'/';
+   const pageInfo=await FS.getInfoAsync(pageUri);
+   if(!pageInfo.exists||!pageInfo.isDirectory)continue;
+   for(const file of await FS.readDirectoryAsync(pageUri)){
+    const rel=docDir+'/'+pageDir+'/'+file;
+    if(isOrphanPreview(rel,keep)){
+     await FS.deleteAsync(base+rel,{idempotent:true});
+     removed++;
+    }
+   }
+  }
+ }
+ return removed;
 }

@@ -1,4 +1,4 @@
-# CAMSCAN 0.5.1 — mã nguồn thử nghiệm
+# CAMSCAN 0.6.0 — mã nguồn thử nghiệm
 
 Ứng dụng scan ảnh tài liệu offline, tiếng Việt, React Native/Expo SDK 54.
 Đây là bản phát triển; Android có CI build, chưa nghiệm thu đầy đủ trên điện thoại. Không phải bản phát hành chính thức.
@@ -101,3 +101,6 @@ Xuất tệp → sửa tên riêng trước khi tạo. Android: Xem PDF sau khi 
 
 ## 0.5.1 — Tài liệu gần đây
 Tích ô hoặc nhấn giữ để chọn. Chọn tất cả chỉ gồm kết quả đang hiển thị. Đổi từ khóa hoặc thư mục sẽ bỏ chọn. Chuyển đến thư mục có sẵn, thư mục mới hoặc Chưa phân loại trong app. Xóa có xác nhận, không hoàn tác. Không thay đổi các bản đã xuất ra bên ngoài.
+
+## 0.6.0 — Sửa lỗi nền & Kết nối PC Tool Rust (LAN)
+Sửa rò rỉ RAM và chạm kéo trong trình đọc PDF offline, kẹp cận mảng bù sáng cục bộ, thêm nút Back Android, debounce đổi tên tài liệu, dọn file preview mồ côi khi khởi động và chuyển danh sách trang chủ sang FlatList. Bổ sung **CamScan Connect v1** (`Kết nối PC`): quét mã QR hoặc nhập IP/Cổng/PIN để gửi PDF/ảnh sang PC Tool Rust và tải tài liệu từ PC về máy trong mạng LAN/Wi-Fi/Hotspot (chỉ IPv4 nội bộ, đối chiếu SHA-256). Chưa kiểm thử trên thiết bị thật.
