@@ -1,4 +1,4 @@
-# CAMSCAN 0.6.0 — mã nguồn thử nghiệm
+# CAMSCAN 0.6.1 — mã nguồn thử nghiệm
 
 Ứng dụng scan ảnh tài liệu offline, tiếng Việt, React Native/Expo SDK 54.
 Đây là bản phát triển; Android có CI build, chưa nghiệm thu đầy đủ trên điện thoại. Không phải bản phát hành chính thức.
@@ -104,3 +104,6 @@ Tích ô hoặc nhấn giữ để chọn. Chọn tất cả chỉ gồm kết q
 
 ## 0.6.0 — Sửa lỗi nền & Kết nối PC Tool Rust (LAN)
 Sửa rò rỉ RAM và chạm kéo trong trình đọc PDF offline, kẹp cận mảng bù sáng cục bộ, thêm nút Back Android, debounce đổi tên tài liệu, dọn file preview mồ côi khi khởi động và chuyển danh sách trang chủ sang FlatList. Bổ sung **CamScan Connect v1** (`Kết nối PC`): quét mã QR hoặc nhập IP/Cổng/PIN để gửi PDF/ảnh sang PC Tool Rust và tải tài liệu từ PC về máy trong mạng LAN/Wi-Fi/Hotspot (chỉ IPv4 nội bộ, đối chiếu SHA-256). Chưa kiểm thử trên thiết bị thật.
+
+## 0.6.1 — Làm nét mạnh bằng OpenCV cho ảnh gửi / nhập
+Thay bộ làm nét 1-pixel cũ bằng pipeline **OpenCV 4.10.0** (`Enhance.kt`): khử nhiễu JPEG giữ cạnh (`bilateralFilter`), tách nền chiếu sáng cục bộ (Background Division + Magic Color), tăng tương phản cục bộ `CLAHE` (Lab), Unsharp Mask đa bán kính tỉ lệ theo độ phân giải ảnh (đến 100%) và ngưỡng thích nghi cục bộ (`adaptiveThreshold`) cho Trắng đen. Sửa thanh lọc nhanh khi nhập ảnh để áp dụng đầy đủ preset làm nét + tách nền, bổ sung nút **Làm nét mạnh (ảnh gửi/mờ)**.
