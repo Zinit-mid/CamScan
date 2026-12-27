@@ -283,9 +283,15 @@ function AppContent(){
    if(sent.length&&!failed.length){
     Alert.alert('Đã gửi sang '+pairedPc.pcName,'Đã truyền '+sent.length+' tệp (đã xác minh SHA-256):\n'+sent.map(s=>'• '+s.name).join('\n'));
    }else if(sent.length&&failed.length){
-    Alert.alert('Gửi xong một phần','Thành công: '+sent.length+' tệp.\nThất bại ('+failed.length+'):\n'+failed.map(f=>'• '+f.name+': '+f.error).join('\n'));
+    Alert.alert('Gửi xong một phần','Thành công: '+sent.length+' tệp.\nThất bại ('+failed.length+'):\n'+failed.map(f=>'• '+f.name+': '+f.error).join('\n'),[
+     {text:'Đóng',style:'cancel'},
+     {text:'Mở Kết nối PC',onPress:()=>setConnectOpen(true)},
+    ]);
    }else if(failed.length){
-    Alert.alert('Gửi tệp thất bại',failed.map(f=>'• '+f.name+': '+f.error).join('\n'));
+    Alert.alert('Gửi tệp thất bại',failed.map(f=>'• '+f.name+': '+f.error).join('\n'),[
+     {text:'Đóng',style:'cancel'},
+     {text:'Mở Kết nối PC',onPress:()=>setConnectOpen(true)},
+    ]);
    }
   });
  };
@@ -295,8 +301,15 @@ function AppContent(){
   if(!pairedPc){setConnectOpen(true);return}
   const snap={...d,name:docName||d.name};
   await run('Đang xuất & gửi sang PC…',async()=>{
-   const item=await sendDocAsPdfToPc(snap,msg=>setBusy(msg));
-   Alert.alert('Đã gửi sang '+pairedPc.pcName,'Đã truyền PDF "'+item.name+'" (đã xác minh SHA-256).');
+   try{
+    const item=await sendDocAsPdfToPc(snap,msg=>setBusy(msg));
+    Alert.alert('Đã gửi sang '+pairedPc.pcName,'Đã truyền PDF "'+item.name+'" (đã xác minh SHA-256).');
+   }catch(e){
+    Alert.alert('Không gửi được sang PC',err(e),[
+     {text:'Đóng',style:'cancel'},
+     {text:'Mở Kết nối PC',onPress:()=>setConnectOpen(true)},
+    ]);
+   }
   });
  };
  const sendSelectedDocsToPc=async()=>{
@@ -320,9 +333,15 @@ function AppContent(){
    if(sent.length&&!failed.length){
     Alert.alert('Đã gửi sang '+pairedPc.pcName,'Đã truyền '+sent.length+' tài liệu PDF (đã xác minh SHA-256):\n'+sent.map(s=>'• '+s).join('\n'));
    }else if(sent.length&&failed.length){
-    Alert.alert('Gửi xong một phần','Thành công: '+sent.length+' tệp.\nLỗi:\n'+failed.join('\n'));
+    Alert.alert('Gửi xong một phần','Thành công: '+sent.length+' tệp.\nLỗi:\n'+failed.join('\n'),[
+     {text:'Đóng',style:'cancel'},
+     {text:'Mở Kết nối PC',onPress:()=>setConnectOpen(true)},
+    ]);
    }else if(failed.length){
-    Alert.alert('Gửi thất bại',failed.join('\n'));
+    Alert.alert('Gửi thất bại',failed.join('\n'),[
+     {text:'Đóng',style:'cancel'},
+     {text:'Mở Kết nối PC',onPress:()=>setConnectOpen(true)},
+    ]);
    }
   });
  };

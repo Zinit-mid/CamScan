@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  formatLanError,
   isImageFile,
   isPdfFile,
   isPrivateLanIpv4,
@@ -68,4 +69,16 @@ test('pickDisplayName resolves display name, URI tail, or safe fallback and maps
   assert.equal(mimeForFilename('slide.pptx'), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
   assert.equal(mimeForFilename('tailieu.zip'), 'application/zip');
   assert.equal(mimeForFilename('anh.webp'), 'image/webp');
+});
+
+test('formatLanError strips Expo native rejection wrapper and formats timeout/refused errors', () => {
+  const nativeTimeout =
+    "Call to function 'ScanImage.lanUpload' has been rejected.\n→ Caused by: java.net.SocketTimeoutException: failed to connect to /192.168.1.10 (port 53318) after 8000ms";
+  assert.match(formatLanError(new Error(nativeTimeout)), /quá thời gian chờ/i);
+
+  const nativeVietnamese =
+    "Call to function 'ScanImage.lanUpload' has been rejected.\n→ Caused by: java.lang.IllegalStateException: PC 192.168.1.10:53318 chưa mở kết nối.";
+  assert.equal(formatLanError(new Error(nativeVietnamese)), 'PC 192.168.1.10:53318 chưa mở kết nối.');
+
+  assert.match(formatLanError(new Error('java.net.ConnectException: ECONNREFUSED')), /từ chối kết nối/i);
 });

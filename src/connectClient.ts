@@ -5,6 +5,7 @@ import {id} from './model';
 import {getSetting,setSetting} from './storage';
 import {
   CONNECT_PROTOCOL_VERSION,
+  formatLanError,
   isPrivateLanIpv4,
   mimeForFilename,
   pickDisplayName,
@@ -24,6 +25,14 @@ const inboxDir = () => (FS.documentDirectory ?? '') + 'scanviet/inbox/';
 function ensureAndroid() {
   if (Platform.OS !== 'android') {
     throw Error('Kết nối PC LAN hiện hỗ trợ trên Android.');
+  }
+}
+
+async function runLan<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    throw Error(formatLanError(e));
   }
 }
 
@@ -81,7 +90,7 @@ export async function pairWithPc(ip: string, port: number, pin: string, deviceNa
     deviceName: deviceName.trim() || 'CAMSCAN Android',
     pin: cleanPin,
   });
-  const res = await ScanImage.lanRequest(cleanIp, port, 'POST', '/api/v1/pair', '', body);
+  const res = await runLan(() => ScanImage.lanRequest(cleanIp, port, 'POST', '/api/v1/pair', '', body));
   const parsed = parseJsonSafe<{token?: string; pcName?: string; v?: number; error?: string}>(res.body);
   if (res.status !== 200 || !parsed?.token) {
     throw Error(parsed?.error || `Không ghép nối được với máy tính (HTTP ${res.status}).`);
@@ -102,7 +111,7 @@ export async function pairWithPc(ip: string, port: number, pin: string, deviceNa
 
 export async function pingPc(pc: PairedPc): Promise<{pcName: string; v: number}> {
   ensureAndroid();
-  const res = await ScanImage.lanRequest(pc.ip, pc.port, 'GET', '/api/v1/status', pc.token, '');
+  const res = await runLan(() => ScanImage.lanRequest(pc.ip, pc.port, 'GET', '/api/v1/status', pc.token, ''));
   const parsed = parseJsonSafe<{pcName?: string; v?: number; ready?: boolean; error?: string}>(res.body);
   if (res.status !== 200 || !parsed?.ready) {
     throw Error(parsed?.error || `Máy tính chưa sẵn sàng (HTTP ${res.status}).`);
@@ -131,10 +140,10 @@ export async function uploadFileToPc(
   const safeName = sanitizeReceivedFilename(fileName);
   const inferred = mimeForFilename(safeName);
   const mime = inferred !== 'application/octet-stream' ? inferred : (explicitMime?.trim() || inferred);
-  const res = await ScanImage.lanUpload(pc.ip, pc.port, pc.token, fileUri, safeName, mime);
+  const res = await runLan(() => ScanImage.lanUpload(pc.ip, pc.port, pc.token, fileUri, safeName, mime));
   const parsed = parseJsonSafe<{savedName?: string; size?: number; sha256?: string; error?: string}>(res.body);
   if (res.status === 401) {
-    throw Error('Phiên ghép nối đã bị thu hồi hoặc hết hạn. Hãy ghép nối lại với PC.');
+    throw Error('Phiên ghép nối đã bị thu hồi hoặc hết hạn. Hãy quét lại mã QR trên Tool PC.');
   }
   if (res.status !== 200 || !parsed?.savedName) {
     throw Error(parsed?.error || `Gửi tệp thất bại (HTTP ${res.status}).`);
@@ -167,7 +176,7 @@ export async function uploadBatchToPc(
         sentAt: Date.now(),
       });
     } catch (e) {
-      failed.push({name, error: e instanceof Error ? e.message : String(e)});
+      failed.push({name, error: formatLanError(e)});
     }
   }
   return {sent, failed};
@@ -175,10 +184,10 @@ export async function uploadBatchToPc(
 
 export async function fetchPcOutbox(pc: PairedPc): Promise<OutboxItem[]> {
   ensureAndroid();
-  const res = await ScanImage.lanRequest(pc.ip, pc.port, 'GET', '/api/v1/outbox', pc.token, '');
+  const res = await runLan(() => ScanImage.lanRequest(pc.ip, pc.port, 'GET', '/api/v1/outbox', pc.token, ''));
   const parsed = parseJsonSafe<{items?: OutboxItem[]; error?: string}>(res.body);
   if (res.status === 401) {
-    throw Error('Phiên ghép nối đã bị thu hồi hoặc hết hạn. Hãy ghép nối lại với PC.');
+    throw Error('Phiên ghép nối đã bị thu hồi hoặc hết hạn. Hãy quét lại mã QR trên Tool PC.');
   }
   if (res.status !== 200 || !Array.isArray(parsed?.items)) {
     throw Error(parsed?.error || `Không tải được danh sách tệp từ PC (HTTP ${res.status}).`);
@@ -195,13 +204,15 @@ export async function downloadOutboxItem(pc: PairedPc, item: OutboxItem): Promis
   await FS.makeDirectoryAsync(dir, {intermediates: true});
   const safeName = sanitizeReceivedFilename(item.name);
   const target = dir + id() + '-' + safeName;
-  const result = await ScanImage.lanDownload(
-    pc.ip,
-    pc.port,
-    pc.token,
-    '/api/v1/download/' + item.id,
-    target,
-    item.sha256 ?? ''
+  const result = await runLan(() =>
+    ScanImage.lanDownload(
+      pc.ip,
+      pc.port,
+      pc.token,
+      '/api/v1/download/' + item.id,
+      target,
+      item.sha256 ?? ''
+    )
   );
   // Best-effort ack back to PC so transfer history updates
   await ScanImage.lanRequest(pc.ip, pc.port, 'POST', '/api/v1/outbox/' + item.id + '/ack', pc.token, '{}').catch(() => {});

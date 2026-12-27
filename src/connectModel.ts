@@ -141,3 +141,23 @@ export function isImageFile(name: string, mime?: string): boolean {
 export function isPdfFile(name: string, mime?: string): boolean {
   return name.toLowerCase().endsWith('.pdf') || mime === 'application/pdf';
 }
+
+export function formatLanError(raw: unknown): string {
+  const text = (raw instanceof Error ? raw.message : String(raw ?? '')).trim();
+  if (!text) return 'Không kết nối được tới máy tính.';
+  const caused = text.split(/→\s*Caused by:\s*/i);
+  const tail = (caused[caused.length - 1] ?? text)
+    .replace(/^[a-zA-Z0-9_.]*(?:Exception|Error):\s*/i, '')
+    .trim();
+  const check = (tail || text).toLowerCase();
+  if (check.includes('sockettimeoutexception') || check.includes('failed to connect') || check.includes('timed out')) {
+    return 'Không kết nối được tới PC (quá thời gian chờ). Kiểm tra trên Tool PC đã bật "Kết nối điện thoại", đúng IP LAN và đã bấm "Mở tường lửa" chưa.';
+  }
+  if (check.includes('econnrefused') || check.includes('connection refused')) {
+    return 'PC từ chối kết nối. Hãy mở Tool PC và bấm "Bật kết nối điện thoại".';
+  }
+  if (check.includes('noroutetohost') || check.includes('ehostunreach') || check.includes('enetunreach')) {
+    return 'Không tìm thấy PC trong mạng hiện tại. Kiểm tra điện thoại và máy tính có dùng chung Wi-Fi/Hotspot không.';
+  }
+  return tail || text;
+}

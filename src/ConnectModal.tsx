@@ -107,6 +107,10 @@ export default function ConnectModal({
   };
 
   useEffect(() => {
+    if (pairedPc) {
+      setIp(pairedPc.ip);
+      setPort(String(pairedPc.port));
+    }
     if (visible && pairedPc && Platform.OS === 'android') {
       void refreshOutbox(pairedPc);
     } else if (!visible) {
