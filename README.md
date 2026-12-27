@@ -1,4 +1,4 @@
-# CAMSCAN 0.6.2 — mã nguồn thử nghiệm
+# CAMSCAN 0.6.3 — mã nguồn thử nghiệm
 
 Ứng dụng scan ảnh tài liệu offline, tiếng Việt, React Native/Expo SDK 54.
 Đây là bản phát triển; Android có CI build, chưa nghiệm thu đầy đủ trên điện thoại. Không phải bản phát hành chính thức.
@@ -110,3 +110,6 @@ Thay bộ làm nét 1-pixel cũ bằng pipeline **OpenCV 4.10.0** (`Enhance.kt`)
 
 ## 0.6.2 — Gửi nhanh tệp / ảnh / PDF sang PC (1 chạm)
 Bổ sung nút **Gửi nhanh tệp sang PC** ngay trang chủ, khung **Gửi nhanh từ điện thoại sang PC** trong mục *Kết nối PC* (chọn nhiều tệp bất kỳ trên máy qua Android SAF `ACTION_OPEN_DOCUMENT`, chọn nhiều ảnh từ thư viện, hoặc bấm **Gửi PDF** 1 chạm cho tài liệu CAMSCAN), cùng nút **Gửi PC** trong màn hình xem tài liệu và thanh chọn nhiều tài liệu. Hỗ trợ tải lên trực tiếp từ `content://` có kiểm tra giới hạn 250 MB và xác minh SHA-256.
+
+## 0.6.3 — Thông báo lỗi kết nối LAN tiếng Việt & mở nhanh Kết nối PC
+Chuyển các lỗi mạng LAN (`SocketTimeoutException`, từ chối kết nối, khác mạng Wi-Fi) sang thông báo tiếng Việt rõ nguyên nhân trong `LanConnect.kt` và `formatLanError`, thêm nút **Mở Kết nối PC** ngay trên hộp thoại báo lỗi gửi tệp, đồng bộ tự động IP/cổng trong màn hình Kết nối PC.
