@@ -5,9 +5,13 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.net.ConnectException
 import java.net.InetSocketAddress
+import java.net.NoRouteToHostException
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.security.MessageDigest
 
 internal object LanConnect {
@@ -15,6 +19,34 @@ internal object LanConnect {
   private const val READ_TIMEOUT_MS = 30_000
   private const val MAX_JSON_BODY = 2 * 1024 * 1024
   private const val MAX_FILE_BYTES = 250L * 1024L * 1024L
+
+  private fun openSocket(host: String, port: Int): Socket {
+    val cleanHost = host.trim()
+    val socket = Socket()
+    try {
+      socket.soTimeout = READ_TIMEOUT_MS
+      socket.connect(InetSocketAddress(cleanHost, port), CONNECT_TIMEOUT_MS)
+      return socket
+    } catch (e: SocketTimeoutException) {
+      runCatching { socket.close() }
+      error(
+        "Không kết nối được tới PC $cleanHost:$port (hết thời gian chờ 8 giây). " +
+          "Hãy kiểm tra trên Tool PC đã bật 'Kết nối điện thoại', đúng IP LAN và đã bấm 'Mở tường lửa' chưa."
+      )
+    } catch (e: ConnectException) {
+      runCatching { socket.close() }
+      error("PC $cleanHost:$port chưa mở kết nối. Hãy mở Tool PC và bấm 'Bật kết nối điện thoại'.")
+    } catch (e: NoRouteToHostException) {
+      runCatching { socket.close() }
+      error("Không tìm thấy máy tính $cleanHost trong mạng Wi-Fi hiện tại. Kiểm tra 2 máy có chung Wi-Fi/Hotspot không.")
+    } catch (e: UnknownHostException) {
+      runCatching { socket.close() }
+      error("Địa chỉ PC $cleanHost không hợp lệ trong mạng nội bộ.")
+    } catch (e: Exception) {
+      runCatching { socket.close() }
+      throw e
+    }
+  }
 
   private fun requirePrivateLan(host: String, port: Int) {
     require(port in 1024..65535) { "Cổng kết nối không hợp lệ." }
@@ -119,9 +151,7 @@ internal object LanConnect {
     require(!cleanToken.contains('\r') && !cleanToken.contains('\n')) { "Token không hợp lệ." }
     val bodyBytes = if (jsonBody.isEmpty()) ByteArray(0) else jsonBody.toByteArray(Charsets.UTF_8)
 
-    Socket().use { socket ->
-      socket.soTimeout = READ_TIMEOUT_MS
-      socket.connect(InetSocketAddress(host.trim(), port), CONNECT_TIMEOUT_MS)
+    openSocket(host, port).use { socket ->
       val out = socket.getOutputStream()
       val sb = StringBuilder()
       sb.append("$method $path HTTP/1.1\r\n")
@@ -167,9 +197,7 @@ internal object LanConnect {
     val encodedName = URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
     val safeMime = mime.replace(Regex("[\r\n]"), "").ifEmpty { "application/octet-stream" }
 
-    Socket().use { socket ->
-      socket.soTimeout = READ_TIMEOUT_MS
-      socket.connect(InetSocketAddress(host.trim(), port), CONNECT_TIMEOUT_MS)
+    openSocket(host, port).use { socket ->
       val out = socket.getOutputStream()
       val headers = buildString {
         append("POST /api/v1/upload HTTP/1.1\r\n")
@@ -222,9 +250,7 @@ internal object LanConnect {
     if (tmp.exists()) tmp.delete()
 
     try {
-      Socket().use { socket ->
-        socket.soTimeout = READ_TIMEOUT_MS
-        socket.connect(InetSocketAddress(host.trim(), port), CONNECT_TIMEOUT_MS)
+      openSocket(host, port).use { socket ->
         val out = socket.getOutputStream()
         val req = buildString {
           append("GET $path HTTP/1.1\r\n")
